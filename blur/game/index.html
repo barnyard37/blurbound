@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BLURBOUND</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: #1a0a2e;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: 'Courier New', monospace; overflow: hidden;
+  }
+  #title-bar {
+    color: #f0c040; font-size: 13px; font-weight: bold; letter-spacing: 3px;
+    text-transform: uppercase; margin: 6px 0; text-shadow: 0 0 8px #f0c040;
+  }
+  #game-container {
+    flex: 1; min-height: 0; width: 98vw;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #game-container canvas { image-rendering: pixelated; }
+  #controls-hint {
+    color: rgba(255,255,255,0.4); font-size: 11px; letter-spacing: 2px;
+    margin: 6px 0; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div id="title-bar">&#9670; BLURBOUND &#9670;</div>
+<div id="game-container"></div>
+<div id="controls-hint">ARROWS / WASD MOVE &nbsp;|&nbsp; SPACE INTERACT &nbsp;|&nbsp; I BAG &nbsp;·&nbsp; T TEAM &nbsp;·&nbsp; H HEROES &nbsp;·&nbsp; Q QUESTS &nbsp;·&nbsp; (at farm: F or talk to Tiller) &nbsp;|&nbsp; 1-7 IN BATTLE</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.60.0/phaser.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/dialog.js"></script>
+<script src="js/pixelmap.js"></script>
+<script src="js/pixeldesert.js"></script>
+<script src="js/BootScene.js"></script>
+<script src="js/TitleScene.js"></script>
+<script src="js/ChurchScene.js"></script>
+<script src="js/ForestScene.js"></script>
+<script src="js/DesertScene.js"></script>
+<script src="js/DungeonScene.js"></script>
+<script src="js/CryptScene.js"></script>
+<script src="js/BattleScene.js"></script>
+<script src="js/InventoryScene.js"></script>
+<script src="js/overlays.js"></script>
+<script src="js/FarmScene.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BLURBOUND - Desert Samples</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a0a2e; color: #eee; font-family: 'Courier New', monospace; padding: 18px; }
+  h1 { color: #f0c040; font-size: 20px; letter-spacing: 3px; text-align: center; margin-bottom: 4px; }
+  .sub { text-align: center; color: #aaa; font-size: 12px; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; max-width: 940px; margin: 0 auto; }
+  .panel { background: #16213e; border: 2px solid #0f3460; border-radius: 10px; padding: 8px; }
+  .panel h2 { font-size: 14px; color: #fdcb6e; margin: 2px 0 2px 4px; }
+  .panel p { font-size: 11px; color: #999; margin: 0 0 6px 4px; }
+  canvas { width: 100%; display: block; border-radius: 6px; image-rendering: pixelated; }
+  a.back { display: block; text-align: center; color: #f0c040; margin-top: 14px; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>SUNBAKED DESERT - SAMPLES</h1>
+<div class="sub">micro-pixel style (same as the forest) · which desert feels right?</div>
+<div class="grid">
+  <div class="panel"><h2>A · DUNES</h2><p>rolling sand, cacti, sun-bleached bones, a worn trail</p><canvas id="cA" width="460" height="340"></canvas></div>
+  <div class="panel"><h2>B · MESA &amp; CANYON</h2><p>orange cliffs, rock plateaus, a slot canyon path (cave mouths)</p><canvas id="cB" width="460" height="340"></canvas></div>
+  <div class="panel"><h2>C · OASIS</h2><p>spring water, palms, green fringe in the sand</p><canvas id="cC" width="460" height="340"></canvas></div>
+  <div class="panel"><h2>D · SANDSTONE TEMPLE</h2><p>buried ruins, pillars, a sealed door (next dungeon)</p><canvas id="cD" width="460" height="340"></canvas></div>
+</div>
+<a class="back" href="/index.html">&larr; back to the game</a>
+
+<script>
+const W = 230, H = 170, T = 1; // world units; render 1:1 then CSS-upscale (micro pixel feel)
+
+function rngFrom(seed) {
+  let s = seed;
+  return () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const hash2 = (x, y) => { let h = (x*374761393 + y*668265263) ^ 0x5bf03635; h = Math.imul(h ^ (h>>>13), 1274126177); return ((h ^ (h>>>16))>>>0)/4294967296; };
+const sm = t => t*t*(3-2*t);
+const noise = (x, y) => { const xi=Math.floor(x), yi=Math.floor(y); const xf=sm(x-xi), yf=sm(y-yi); const a=hash2(xi,yi),b=hash2(xi+1,yi),c=hash2(xi,yi+1),d=hash2(xi+1,yi+1); return a+(b-a)*xf+(c+(d-c)*xf-(a+(b-a)*xf))*yf; };
+
+function paint(canvas, fn) {
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(W, H);
+  const buf = new Uint32Array(img.data.buffer);
+  fn(buf, (x, y, hex) => {
+    if (x < 0 || x >= W || y < 0 || y >= H) return;
+    const n = parseInt(hex.slice(1), 16);
+    buf[y*W+x] = (0xff000000 | ((n&255)<<16) | (n&0xff00) | ((n>>16)&255)) >>> 0;
+  });
+  ctx.putImageData(img, 0, 0);
+}
+
+const SAND = ['#e6c98f','#dcbd7e','#eed09a','#e0c285'];
+const SAND_D = ['#cBa86a','#c2a063'];
+const SAND_HI = '#f3dcab';
+const ROCK = ['#c97b46','#b86b3c','#d6884f'];
+const ROCK_D = ['#9c5630','#8a4a29'];
+const ROCK_HI = '#e0a06a';
+const DIRT = ['#b9905a','#ad8550'];
+
+// A — DUNES
+paint(document.getElementById('cA'), (buf, put) => {
+  const rng = rngFrom(11);
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+    const dune = noise(x/40, y/55);
+    const fine = noise(x/8+9, y/8+9);
+    let c = SAND[(rng()*SAND.length)|0];
+    if (dune > 0.62) c = SAND_HI;            // sunlit dune crests
+    else if (dune < 0.4) c = SAND_D[(rng()*2)|0]; // shaded troughs
+    // wind ripples
+    if (((x + Math.round(Math.sin(x/7)*2) + y) % 9) < 1 && fine > 0.4) c = SAND_D[0];
+    put(x, y, c);
+  }
+  // worn trail
+  for (let y=0;y<H;y++){ const px = 90 + Math.round(34*Math.sin(y/40)); for(let x=px-7;x<px+7;x++){ if(Math.abs(x-px)>6){put(x,y,DIRT[0]);} else put(x,y, rng()<0.1?'#9c7c4a':DIRT[(rng()*2)|0]); } }
+  // cacti
+  const cactus = (cx, cy, h) => {
+    for(let i=0;i<h;i++){ put(cx,cy-i,'#3f7d3f'); put(cx-1,cy-i,'#356c34'); put(cx+1,cy-i,'#4a8c4a'); }
+    for(let i=0;i<4;i++){ put(cx-2,cy-Math.floor(h*0.6)-i+2,'#3f7d3f'); put(cx-3,cy-Math.floor(h*0.6)-3,'#356c34'); }
+    for(let i=0;i<4;i++){ put(cx+2,cy-Math.floor(h*0.8)-i+2,'#3f7d3f'); put(cx+3,cy-Math.floor(h*0.8)-3,'#356c34'); }
+    put(cx, cy-h, '#ff7fbf'); // flower
+  };
+  cactus(40, 120, 22); cactus(180, 90, 18); cactus(150, 150, 14);
+  // bleached bones (skull)
+  const skull = (sx, sy) => { for(let y=0;y<6;y++)for(let x=0;x<7;x++) put(sx+x,sy+y,'#efe6d2'); put(sx+1,sy+2,'#3a2a1a'); put(sx+4,sy+2,'#3a2a1a'); put(sx+2,sy+5,'#cfc3a8'); put(sx+3,sy+5,'#cfc3a8'); };
+  skull(60, 60); skull(200, 150);
+  // sun glare top-right
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){ const d=Math.hypot(x-220,y-12); if(d<70 && noise(x/30,y/30)>0.5 && Math.random()<(70-d)/200){ /* skip - keep deterministic */ } }
+});
+
+// B — MESA & CANYON
+paint(document.getElementById('cB'), (buf, put) => {
+  const rng = rngFrom(23);
+  // base sand
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+    let c = SAND[(rng()*SAND.length)|0];
+    if (noise(x/40,y/50)>0.6) c = SAND_HI;
+    put(x,y,c);
+  }
+  // big mesa blocks with layered strata + shadow
+  const mesa = (mx, my, mw, mh) => {
+    for(let y=0;y<mh;y++) for(let x=0;x<mw;x++){
+      const wx=mx+x, wy=my+y;
+      let c = ROCK[(rng()*ROCK.length)|0];
+      const band = Math.floor(y/5)%3;
+      if (band===0) c = ROCK_HI; else if (band===2) c = ROCK_D[(rng()*2)|0];
+      if (y<2) c = ROCK_HI;                 // sunlit top rim
+      if (x>mw-4) c = ROCK_D[1];            // right shadow face
+      put(wx,wy,c);
+    }
+    // cast shadow on sand
+    for(let x=0;x<mw;x++) for(let s=0;s<5;s++) put(mx+x+5, my+mh+s, SAND_D[0]);
+  };
+  mesa(20, 18, 70, 78);
+  mesa(150, 30, 66, 66);
+  // slot-canyon path winding between them
+  for (let y=0;y<H;y++){ const px = 118 + Math.round(16*Math.sin(y/26)); for(let x=px-9;x<px+9;x++){ put(x,y, Math.abs(x-px)>8 ? ROCK_D[0] : (rng()<0.12?'#9c7c4a':DIRT[(rng()*2)|0])); } }
+  // cave mouths in the mesa bases
+  const cave = (cx, cy) => { for(let y=0;y<14;y++)for(let x=0;x<16;x++){ const dx=(x-8)/8, dy=(y-13)/13; if(dx*dx+dy*dy<1) put(cx+x,cy+y, y<2?'#3a2218':'#140d0a'); } };
+  cave(40, 84); cave(168, 84);
+  // a few scattered rocks
+  for(let i=0;i<8;i++){ const rx=(rng()*W)|0, ry=80+(rng()*80)|0; for(let y=0;y<3;y++)for(let x=0;x<4;x++) put(rx+x,ry+y, (x+y)?ROCK_D[0]:ROCK_HI); }
+});
+
+// C — OASIS
+paint(document.getElementById('cC'), (buf, put) => {
+  const rng = rngFrom(53);
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+    let c = SAND[(rng()*SAND.length)|0];
+    if (noise(x/40,y/50)>0.62) c = SAND_HI;
+    put(x,y,c);
+  }
+  // green fringe ring then water pool
+  const ox=120, oy=95;
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+    const d = Math.hypot((x-ox)/1.25, y-oy);
+    if (d < 30) {
+      let c;
+      if (d < 18) c = (noise(x/10,y/10)>0.66) ? '#aee6ff' : (rng()<0.04?'#dff3ff':['#3a9fd6','#2f8fc4','#48abe0'][(rng()*3)|0]);
+      else if (d < 22) c = '#2f7a52';     // reedy shore
+      else c = (rng()<0.5) ? '#5fae4e' : '#4f9a42'; // grass fringe
+      put(x,y,c);
+    }
+  }
+  // palms around the pool
+  const palm = (cx, base, h) => {
+    for(let i=0;i<h;i++){ const sx = cx + Math.round(Math.sin(i/4)*2); put(sx,base-i,'#8a5f3a'); put(sx+1,base-i,'#6b4628'); }
+    const top = base-h;
+    for(let a=0;a<6;a++){ const ang=a*Math.PI/3; for(let r=1;r<11;r++){ put(cx+Math.round(Math.cos(ang)*r), top+Math.round(Math.sin(ang)*r*0.7)-1, r>7?'#3f7d3f':'#4f9a42'); } }
+    put(cx, top+2, '#c9802f'); put(cx+1, top+3, '#c9802f'); // coconuts
+  };
+  palm(95, 70, 30); palm(150, 64, 34); palm(128, 132, 26);
+  // sparkle on water
+  for(let i=0;i<5;i++) put(ox-10+(rng()*22)|0, oy-6+(rng()*14)|0, '#ffffff');
+});
+
+// D — SANDSTONE TEMPLE
+paint(document.getElementById('cD'), (buf, put) => {
+  const rng = rngFrom(89);
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+    let c = SAND[(rng()*SAND.length)|0];
+    if (noise(x/40,y/50)>0.62) c = SAND_HI; else if (noise(x/30+5,y/30+5)<0.36) c = SAND_D[0];
+    put(x,y,c);
+  }
+  const STONE = ['#d8b483','#cda877','#e2c192'];
+  const STONE_D = ['#a8835a','#977350'];
+  // temple platform with brick courses
+  const px0=46, py0=30, pw=140, ph=110;
+  for(let y=0;y<ph;y++) for(let x=0;x<pw;x++){
+    const wx=px0+x, wy=py0+y;
+    let c = STONE[(rng()*STONE.length)|0];
+    if ((y%9)<1 || ((x + (Math.floor(y/9)%2)*8) % 16) < 1) c = STONE_D[0]; // mortar grid
+    if (y<2) c = '#eed6a8';      // sunlit top
+    put(wx,wy,c);
+  }
+  // partly buried — sand drifts over the lower corners
+  for(let x=0;x<pw;x++) for(let y=0;y<24;y++){ if (noise(x/16, y/10)+ (y/24) > 1.05) put(px0+x, py0+ph-1-y, SAND[(rng()*4)|0]); }
+  for(let x=0;x<46;x++) for(let y=0;y<40;y++){ if ((46-x)+(40-y) > 60 && rng()<0.7) put(px0+x, py0+ph-1-y, SAND[(rng()*4)|0]); }
+  // pillars (two standing, one broken)
+  const pillar = (cx, top, h, broken) => {
+    const hh = broken ? Math.floor(h*0.55) : h;
+    for(let y=0;y<hh;y++) for(let x=0;x<8;x++){ put(cx+x, top+y, x<2?'#eed6a8':(x>6?STONE_D[1]:STONE[(rng()*3)|0])); }
+    if(!broken){ for(let x=-1;x<9;x++) put(cx+x, top-1, '#eed6a8'); } // capital
+    else { for(let i=0;i<6;i++) put(cx+8+i, top+hh+2+i, STONE_D[0]); } // fallen chunk
+  };
+  pillar(70, 44, 80, false); pillar(160, 44, 80, false); pillar(115, 44, 80, true);
+  // sealed door (the next dungeon entrance) with glyph
+  const dx=104, dy=92;
+  for(let y=0;y<44;y++) for(let x=0;x<26;x++){ const arch = y < 8 && (x<8-y || x>17+y); put(dx+x, dy+y, arch?STONE[(rng()*3)|0]:'#2a1d12'); }
+  for(let x=0;x<26;x++){ put(dx+x,dy-1,STONE_D[1]); }
+  // glowing glyph on the door
+  put(dx+12,dy+16,'#c77dff'); put(dx+13,dy+16,'#c77dff'); put(dx+12,dy+17,'#9b59d0'); put(dx+13,dy+17,'#9b59d0'); put(dx+11,dy+20,'#c77dff'); put(dx+14,dy+20,'#c77dff');
+});
+</script>
+</body>
+</html>

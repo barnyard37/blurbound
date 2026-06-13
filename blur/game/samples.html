@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BLURBOUND - Graphics Samples</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a0a2e; color: #eee; font-family: 'Courier New', monospace; padding: 18px; }
+  h1 { color: #f0c040; font-size: 20px; letter-spacing: 3px; text-align: center; margin-bottom: 4px; }
+  .sub { text-align: center; color: #aaa; font-size: 12px; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 920px; margin: 0 auto; }
+  .panel { background: #16213e; border: 2px solid #0f3460; border-radius: 10px; padding: 8px; }
+  .panel h2 { font-size: 14px; color: #55efc4; margin: 4px 0 2px 4px; }
+  .panel p { font-size: 11px; color: #999; margin: 0 0 6px 4px; }
+  canvas { width: 100%; display: block; border-radius: 6px; }
+  .chars { max-width: 920px; margin: 18px auto 0; background: #16213e; border: 2px solid #0f3460; border-radius: 10px; padding: 10px; }
+  .chars h2 { font-size: 14px; color: #55efc4; margin-bottom: 6px; }
+  .charrow { display: flex; gap: 24px; align-items: flex-end; justify-content: center; background: #2a4d2a; border-radius: 6px; padding: 12px; }
+  .charrow div { text-align: center; font-size: 10px; color: #ccc; }
+  .charrow canvas { width: auto; margin: 0 auto 4px; }
+  a.back { display: block; text-align: center; color: #f0c040; margin-top: 14px; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>GRAPHICS SAMPLES</h1>
+<div class="sub">same forest scene, four styles - which feels like BLURBOUND?</div>
+<div class="grid">
+  <div class="panel"><h2>A · CURRENT (6px pixels)</h2><p>what the game uses today</p><canvas id="cA" width="760" height="560"></canvas></div>
+  <div class="panel"><h2>B · FINE PIXEL (3px)</h2><p>still pixel-art, twice the detail</p><canvas id="cB" width="760" height="560"></canvas></div>
+  <div class="panel"><h2>C · MICRO PIXEL (1.5px)</h2><p>pixels almost disappear</p><canvas id="cC" width="760" height="560"></canvas></div>
+  <div class="panel"><h2>D · SMOOTH PAINTED (no pixels)</h2><p>soft gradients, cartoon style</p><canvas id="cD" width="760" height="560"></canvas></div>
+</div>
+
+<div class="chars">
+  <h2>CHARACTER SAMPLES (Kichu cut-out at different crunch levels)</h2>
+  <div class="charrow" id="charRow"></div>
+</div>
+<a class="back" href="/index.html">&larr; back to the game</a>
+
+<script>
+// ---------- shared scene, rendered per style ----------
+const W = 380, H = 280; // world units per panel
+
+function makeRng(seedStart) {
+  let seed = seedStart;
+  return () => {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const hash2 = (x, y) => {
+  let h = (x * 374761393 + y * 668265263) ^ 0x5bf03635;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const sm = t => t * t * (3 - 2 * t);
+const noise = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = sm(x - xi), yf = sm(y - yi);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi);
+  const c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * xf + (c + (d - c) * xf - (a + (b - a) * xf)) * yf;
+};
+
+const pathX = y => 120 + 40 * Math.sin(y / 70);
+const riverY = x => 52 + 10 * Math.sin(x / 60);
+const onBridge = x => x > 150 && x < 192;
+const TREES = [
+  { x: 285, y: 170, pine: false, s: 1.0 },
+  { x: 62,  y: 205, pine: true,  s: 0.9 },
+  { x: 330, y: 70,  pine: false, s: 0.7, white: true },
+];
+const ROCKS = [{ x: 205, y: 225 }, { x: 320, y: 235 }];
+
+// ---------- pixel-style renderer ----------
+function drawPixel(canvas, px) {
+  const ctx = canvas.getContext('2d');
+  const scale = canvas.width / W;
+  ctx.imageSmoothingEnabled = false;
+  const rng = makeRng(1337);
+  const pick = a => a[Math.floor(rng() * a.length)];
+  const GRASS_A = ['#7ebe6a', '#8fca77', '#76b663', '#86c471'];
+  const GRASS_B = ['#8cc26f', '#97cc7c', '#84ba68', '#90c674'];
+  const DIRT = ['#d8b07a', '#cda46e', '#e0bb88'];
+  const WATER = ['#74b9ff', '#5fa8f5', '#82c3ff'];
+  const PLANK = ['#a9784a', '#9a6c40', '#b8865a'];
+
+  for (let gy = 0; gy < H / px; gy++) {
+    for (let gx = 0; gx < W / px; gx++) {
+      const cx = gx * px + px / 2, cy = gy * px + px / 2;
+      let c;
+      const inRiv = Math.abs(cy - riverY(cx)) < 16;
+      const bank = Math.abs(cy - riverY(cx)) < 21;
+      const onPath = Math.abs(cx - pathX(cy)) < 14;
+      if (inRiv && onBridge(cx)) c = pick(PLANK);
+      else if (inRiv) {
+        if (Math.abs(cy - riverY(cx)) > 11) c = pick(['#4a90d9', '#3f82c9']);
+        else if (noise(cx / 20, cy / 20) > 0.68) c = '#9ed2ff';
+        else c = pick(WATER);
+      } else if (bank && !onBridge(cx)) c = pick(['#e8d5a3', '#e0cb95']);
+      else if (onPath) {
+        const edge = Math.abs(cx - pathX(cy)) > 14 - px;
+        c = edge ? '#b08c5a' : pick(DIRT);
+      } else {
+        const tall = noise(cx / 70 + 200, cy / 70 + 200) > 0.66;
+        const r = rng();
+        if (r < 0.012) c = '#ffd1e8';
+        else if (r < 0.02) c = '#ff9ff3';
+        else if (r < 0.026) c = '#fff7ae';
+        else if (tall) c = ((gx + gy) % 2 === 0) ? '#639e51' : '#578f47';
+        else {
+          const base = noise(cx / 90, cy / 90) > 0.5 ? GRASS_A : GRASS_B;
+          c = pick(base);
+        }
+      }
+      ctx.fillStyle = c;
+      ctx.fillRect(gx * px * scale, gy * px * scale, px * scale + 1, px * scale + 1);
+    }
+  }
+  // rocks
+  ROCKS.forEach(rk => {
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) {
+      if (dx === 2 && dy === 0) continue;
+      ctx.fillStyle = (dx === 0 && dy === 0) ? '#c4c9ce' : '#8d949a';
+      ctx.fillRect((rk.x + dx * px) * scale, (rk.y + dy * px) * scale, px * scale + 1, px * scale + 1);
+    }
+  });
+  // trees (shadow, trunk, canopy)
+  TREES.forEach(t => {
+    for (let gy = 0; gy < H / px; gy++) {
+      for (let gx = 0; gx < W / px; gx++) {
+        const cx = gx * px + px / 2, cy = gy * px + px / 2;
+        const dxx = cx - t.x;
+        // shadow
+        const sv = Math.pow(dxx / (20 * t.s), 2) + Math.pow((cy - (t.y + 17 * t.s)) / (8 * t.s), 2);
+        if (sv < 1 && rng() < 0.85) { ctx.fillStyle = 'rgba(40,70,35,0.45)'; ctx.fillRect(gx * px * scale, gy * px * scale, px * scale + 1, px * scale + 1); }
+        // trunk
+        if (Math.abs(dxx) < 4 && cy - t.y > 6 * t.s && cy - t.y < 20 * t.s) {
+          ctx.fillStyle = '#7a5230'; ctx.fillRect(gx * px * scale, gy * px * scale, px * scale + 1, px * scale + 1);
+        }
+        if (t.pine) {
+          const dy2 = cy - (t.y - 26 * t.s);
+          const frac = dy2 / (32 * t.s);
+          if (frac >= 0 && frac <= 1 && Math.abs(dxx) < 2 + frac * 16 * t.s) {
+            const c = Math.abs(dxx) > (2 + frac * 16 * t.s) - 3 ? '#1e4a22' : (frac < 0.35 ? '#4d8f52' : (frac < 0.7 ? '#3a7d3f' : '#2b6330'));
+            ctx.fillStyle = c; ctx.fillRect(gx * px * scale, gy * px * scale, px * scale + 1, px * scale + 1);
+          }
+        } else {
+          const dy2 = (cy - t.y + 3 * t.s) * 1.18;
+          const dd = Math.sqrt(dxx * dxx + dy2 * dy2);
+          const edge = (18 + rng() * 3) * t.s;
+          if (dd < edge) {
+            const light = (dxx * 0.5 + dy2) / (19 * t.s);
+            let c;
+            const HI = t.white ? '#ffffff' : '#fdd7e7', MID = t.white ? '#ece6ea' : '#f6aecb', LO = t.white ? '#d8cfd6' : '#e88bb0', RIM = t.white ? '#b9aeba' : '#d4709a';
+            if (rng() < 0.05) c = '#ffffff';
+            else if (dd > edge - 3 && dy2 > 0) c = RIM;
+            else if (light < -0.35) c = HI;
+            else if (light < 0.35) c = MID;
+            else c = LO;
+            ctx.fillStyle = c; ctx.fillRect(gx * px * scale, gy * px * scale, px * scale + 1, px * scale + 1);
+          }
+        }
+      }
+    }
+  });
+}
+
+// ---------- smooth painted renderer ----------
+function drawSmooth(canvas) {
+  const ctx = canvas.getContext('2d');
+  const s = canvas.width / W;
+  ctx.imageSmoothingEnabled = true;
+  ctx.save();
+  ctx.scale(s, s);
+
+  // grass base + soft meadow blobs
+  ctx.fillStyle = '#80bf6c';
+  ctx.fillRect(0, 0, W, H);
+  const rng = makeRng(777);
+  for (let i = 0; i < 9; i++) {
+    const bx = rng() * W, by = rng() * H, br = 40 + rng() * 60;
+    const g = ctx.createRadialGradient(bx, by, 4, bx, by, br);
+    const tone = rng() > 0.5 ? 'rgba(150,208,128,0.55)' : 'rgba(110,175,92,0.45)';
+    g.addColorStop(0, tone); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(bx - br, by - br, br * 2, br * 2);
+  }
+  // dappled light
+  for (let i = 0; i < 12; i++) {
+    const bx = rng() * W, by = rng() * H, br = 10 + rng() * 22;
+    const g = ctx.createRadialGradient(bx, by, 1, bx, by, br);
+    g.addColorStop(0, 'rgba(235,255,210,0.16)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(bx - br, by - br, br * 2, br * 2);
+  }
+  // tall grass patch (bottom-left): blades
+  ctx.strokeStyle = 'rgba(70,120,60,0.8)';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 110; i++) {
+    const bx = 10 + rng() * 120, by = 200 + rng() * 70;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(bx + (rng() * 4 - 2), by - 5, bx + (rng() * 6 - 3), by - 9);
+    ctx.stroke();
+  }
+
+  // river: dark edge, water, highlights
+  const riverPath = edge => {
+    ctx.beginPath();
+    ctx.moveTo(0, riverY(0));
+    for (let x = 0; x <= W; x += 8) ctx.lineTo(x, riverY(x));
+  };
+  ctx.lineCap = 'round';
+  riverPath(); ctx.strokeStyle = '#e0cb95'; ctx.lineWidth = 44; ctx.stroke(); // sandy banks
+  riverPath(); ctx.strokeStyle = '#4a90d9'; ctx.lineWidth = 34; ctx.stroke();
+  riverPath(); ctx.strokeStyle = '#74b9ff'; ctx.lineWidth = 26; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 7; i++) {
+    const bx = 12 + rng() * (W - 30);
+    if (onBridge(bx)) continue;
+    ctx.beginPath();
+    ctx.moveTo(bx, riverY(bx) + (rng() * 12 - 6));
+    ctx.quadraticCurveTo(bx + 8, riverY(bx + 8) + (rng() * 10 - 5) - 2, bx + 16, riverY(bx + 16) + (rng() * 12 - 6));
+    ctx.stroke();
+  }
+  // bridge
+  ctx.fillStyle = '#9a6c40';
+  ctx.beginPath();
+  const bx0 = 150, bx1 = 192;
+  ctx.rect(bx0, riverY((bx0 + bx1) / 2) - 24, bx1 - bx0, 48);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(60,35,15,0.45)';
+  ctx.lineWidth = 1.5;
+  for (let i = 1; i < 6; i++) {
+    ctx.beginPath();
+    ctx.moveTo(bx0 + i * (bx1 - bx0) / 6, riverY((bx0 + bx1) / 2) - 24);
+    ctx.lineTo(bx0 + i * (bx1 - bx0) / 6, riverY((bx0 + bx1) / 2) + 24);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#6b4628'; ctx.lineWidth = 3;
+  ctx.strokeRect(bx0, riverY((bx0 + bx1) / 2) - 24, bx1 - bx0, 48);
+
+  // path: soft-edged bezier
+  const drawPath = (width, color) => {
+    ctx.beginPath();
+    ctx.moveTo(pathX(0), 0);
+    for (let y = 0; y <= H; y += 8) ctx.lineTo(pathX(y), y);
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+  };
+  drawPath(30, '#b08c5a');
+  drawPath(24, '#d8b07a');
+  drawPath(10, 'rgba(238,200,150,0.5)');
+  // pebbles
+  ctx.fillStyle = 'rgba(150,115,75,0.6)';
+  for (let i = 0; i < 10; i++) {
+    const py = rng() * H;
+    ctx.beginPath();
+    ctx.ellipse(pathX(py) + (rng() * 14 - 7), py, 1.6, 1.1, 0, 0, 7);
+    ctx.fill();
+  }
+
+  // flowers
+  for (let i = 0; i < 26; i++) {
+    const fx = rng() * W, fy = rng() * H;
+    if (Math.abs(fy - riverY(fx)) < 26 || Math.abs(fx - pathX(fy)) < 18) continue;
+    const col = rng() < 0.6 ? '#ff9ff3' : '#fff7ae';
+    ctx.fillStyle = col;
+    for (let p = 0; p < 4; p++) {
+      ctx.beginPath();
+      ctx.arc(fx + Math.cos(p * 1.57) * 1.6, fy + Math.sin(p * 1.57) * 1.6, 1.3, 0, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(fx, fy, 0.9, 0, 7); ctx.fill();
+  }
+
+  // rocks
+  ROCKS.forEach(rk => {
+    const g = ctx.createRadialGradient(rk.x + 2, rk.y + 1, 1, rk.x + 4, rk.y + 3, 9);
+    g.addColorStop(0, '#c4c9ce'); g.addColorStop(1, '#7d848a');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(rk.x + 4, rk.y + 3, 8, 5.5, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,45,50,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+  });
+
+  // trees
+  TREES.forEach(t => {
+    // shadow
+    ctx.fillStyle = 'rgba(35,65,30,0.35)';
+    ctx.beginPath(); ctx.ellipse(t.x, t.y + 17 * t.s, 20 * t.s, 7 * t.s, 0, 0, 7); ctx.fill();
+    // trunk
+    const tg = ctx.createLinearGradient(t.x - 4, 0, t.x + 4, 0);
+    tg.addColorStop(0, '#8a5f3a'); tg.addColorStop(1, '#6b4628');
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.moveTo(t.x - 3.4 * t.s, t.y + 2);
+    ctx.lineTo(t.x + 3.4 * t.s, t.y + 2);
+    ctx.lineTo(t.x + 5.5 * t.s, t.y + 19 * t.s);
+    ctx.lineTo(t.x - 5.5 * t.s, t.y + 19 * t.s);
+    ctx.closePath(); ctx.fill();
+    if (t.pine) {
+      for (let layer = 0; layer < 3; layer++) {
+        const ly = t.y - 24 * t.s + layer * 11 * t.s;
+        const lw = (8 + layer * 6) * t.s;
+        const g = ctx.createLinearGradient(0, ly - 8, 0, ly + 12);
+        g.addColorStop(0, '#4d8f52'); g.addColorStop(1, '#2b6330');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(t.x, ly - 10 * t.s);
+        ctx.lineTo(t.x + lw, ly + 10 * t.s);
+        ctx.lineTo(t.x - lw, ly + 10 * t.s);
+        ctx.closePath(); ctx.fill();
+      }
+    } else {
+      const HI = t.white ? '#ffffff' : '#fdd7e7', MID = t.white ? '#ece6ea' : '#f6aecb', LO = t.white ? '#d4cbd2' : '#e88bb0';
+      const blobs = [
+        { dx: 0, dy: -8, r: 13 }, { dx: -10, dy: -3, r: 10 }, { dx: 10, dy: -3, r: 10 },
+        { dx: -5, dy: -14, r: 9 }, { dx: 6, dy: -13, r: 9 },
+      ];
+      blobs.forEach(b => {
+        const g = ctx.createRadialGradient(t.x + b.dx * t.s - 3, t.y + b.dy * t.s - 4, 1, t.x + b.dx * t.s, t.y + b.dy * t.s, b.r * t.s);
+        g.addColorStop(0, HI); g.addColorStop(0.55, MID); g.addColorStop(1, LO);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(t.x + b.dx * t.s, t.y + b.dy * t.s, b.r * t.s, 0, 7); ctx.fill();
+      });
+      // sparkle blossoms
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      for (let i = 0; i < 7; i++) {
+        ctx.beginPath();
+        ctx.arc(t.x + (rng() * 28 - 14) * t.s, t.y + (rng() * 22 - 19) * t.s, 1, 0, 7);
+        ctx.fill();
+      }
+    }
+  });
+  ctx.restore();
+}
+
+drawPixel(document.getElementById('cA'), 6);
+drawPixel(document.getElementById('cB'), 3);
+drawPixel(document.getElementById('cC'), 1.5);
+drawSmooth(document.getElementById('cD'));
+
+// ---------- character samples: Kichu cut-out at several crunch levels ----------
+function cutout(img, pixH, tol) {
+  const pw = Math.max(12, Math.round(pixH * img.width / img.height));
+  const ph = pixH;
+  const cv = document.createElement('canvas');
+  cv.width = pw; cv.height = ph;
+  const c2 = cv.getContext('2d');
+  c2.drawImage(img, 0, 0, pw, ph);
+  const data = c2.getImageData(0, 0, pw, ph), d = data.data;
+  let br = 0, bg = 0, bb = 0, n = 0;
+  const addB = (x, y) => { const i = (y * pw + x) * 4; br += d[i]; bg += d[i + 1]; bb += d[i + 2]; n++; };
+  for (let x = 0; x < pw; x++) { addB(x, 0); addB(x, ph - 1); }
+  for (let y = 0; y < ph; y++) { addB(0, y); addB(pw - 1, y); }
+  br /= n; bg /= n; bb /= n;
+  const isBg = new Uint8Array(pw * ph), vis = new Uint8Array(pw * ph);
+  const stack = [];
+  for (let x = 0; x < pw; x++) stack.push(x, x + (ph - 1) * pw);
+  for (let y = 0; y < ph; y++) stack.push(y * pw, y * pw + pw - 1);
+  while (stack.length) {
+    const p = stack.pop();
+    if (vis[p]) continue;
+    vis[p] = 1;
+    const i = p * 4;
+    if (Math.abs(d[i] - br) + Math.abs(d[i + 1] - bg) + Math.abs(d[i + 2] - bb) >= tol) continue;
+    isBg[p] = 1;
+    const x = p % pw, y = (p / pw) | 0;
+    if (x > 0) stack.push(p - 1);
+    if (x < pw - 1) stack.push(p + 1);
+    if (y > 0) stack.push(p - pw);
+    if (y < ph - 1) stack.push(p + pw);
+  }
+  for (let p = 0; p < pw * ph; p++) if (isBg[p]) d[p * 4 + 3] = 0;
+  c2.putImageData(data, 0, 0);
+  return cv;
+}
+
+const img = new Image();
+img.onload = () => {
+  const row = document.getElementById('charRow');
+  const levels = [
+    { h: 22, label: '22px (token crunch)', smooth: false },
+    { h: 30, label: '30px (current walker)', smooth: false },
+    { h: 56, label: '56px (fine pixel)', smooth: false },
+    { h: 110, label: 'full cut-out (smooth)', smooth: true },
+  ];
+  levels.forEach(lv => {
+    const cut = cutout(img, lv.h, 90);
+    const out = document.createElement('canvas');
+    const targetH = 120;
+    out.height = targetH;
+    out.width = Math.round(targetH * cut.width / cut.height);
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = lv.smooth;
+    ctx.drawImage(cut, 0, 0, out.width, out.height);
+    const wrap = document.createElement('div');
+    wrap.appendChild(out);
+    const cap = document.createElement('span');
+    cap.textContent = lv.label;
+    wrap.appendChild(cap);
+    row.appendChild(wrap);
+  });
+};
+img.src = 'assets/kichu.jpg';
+</script>
+</body>
+</html>
