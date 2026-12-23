@@ -1,4 +1,4 @@
-// Generated micro-pixel DESERT region + its dungeon (Buried Temple) and a Mesa Cave.
+// Generated micro-pixel DESERT region. (The Buried Temple and Mesa Cave are in dungeons.js.)
 // Same 2px pixel-buffer technique as the forest.
 
 const DESERT_W = 3600;
@@ -62,7 +62,7 @@ function buildDesert(scene) {
   const ROCK = P(['#c97b46', '#b86b3c', '#d6884f']), ROCK_D = P(['#9c5630', '#8a4a29']), ROCK_HI = I('#e0a06a');
   const TRAIL = P(['#cba86a', '#bd9a5e', '#c8a868']), TRAIL_E = I('#a8814e');
   const STONE = P(['#d8b483', '#cda877', '#e2c192']), STONE_D = P(['#a8835a', '#977350']), STONE_HI = I('#eed6a8');
-  const CAC = I('#3f7d3f'), CAC_D = I('#356c34'), FLOWER = I('#ff7fbf'), DARK = I('#120c09'), DARK2 = I('#3a2218');
+  const CAC = I('#3f7d3f'), CAC_D = I('#356c34'), FLOWER = I('#8a5be8'), DARK = I('#120c09'), DARK2 = I('#3a2218');
   const TRUNK = I('#8a5f3a'), TRUNK_D = I('#6b4628'), FROND = I('#3f7d3f'), FROND_HI = I('#4f9a42'), WOOD = I('#6b4628'), BOARD = I('#b8865a');
 
   const buf = new Uint32Array(texW * texH);
@@ -186,99 +186,4 @@ function buildDesert(scene) {
   ctx.putImageData(imgData, 0, 0);
   tex.refresh();
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-}
-
-// ============================================================
-// BURIED TEMPLE (desert dungeon) + MESA CAVE
-// ============================================================
-const TEMPLE_W = 1700, TEMPLE_H = 1300;
-const TEMPLE_FLOORS = [
-  { x0: 120, y0: 600, x1: 480, y1: 760 },
-  { x0: 480, y0: 640, x1: 760, y1: 720 },
-  { x0: 760, y0: 460, x1: 1120, y1: 900 },
-  { x0: 980, y0: 260, x1: 1080, y1: 460 },
-  { x0: 760, y0: 120, x1: 1300, y1: 260 },
-  { x0: 1120, y0: 620, x1: 1280, y1: 700 },
-  { x0: 1280, y0: 420, x1: 1620, y1: 980 },
-];
-const TEMPLE_STAIRS_UP = { x: 200, y: 680 };
-const TEMPLE_CHEST = { x: 1180, y: 180 };
-const TEMPLE_ALTAR = { x: 1450, y: 700 };
-const TEMPLE_TORCHES = [
-  { x: 160, y: 620 }, { x: 440, y: 620 }, { x: 800, y: 480 }, { x: 1080, y: 480 },
-  { x: 800, y: 140 }, { x: 1280, y: 140 }, { x: 1300, y: 440 }, { x: 1580, y: 440 },
-  { x: 1300, y: 960 }, { x: 1580, y: 960 }, { x: 1010, y: 300 },
-];
-const TEMPLE_SPAWNS = [
-  { id: 'scarabling', x: 320, y: 690, lvl: 11 },
-  { id: 'flarewing',  x: 920, y: 680, lvl: 13 },
-  { id: 'miragepup',  x: 1020, y: 320, lvl: 12 },
-  { id: 'flarewing',  x: 1180, y: 220, lvl: 13 },
-  { id: 'scarabling', x: 850, y: 520, lvl: 12 },
-  { id: 'miragepup',  x: 890, y: 200, lvl: 13 },
-  { id: 'dustnip',    x: 1380, y: 520, lvl: 12 },
-  { id: 'impling',    x: 840, y: 860, lvl: 13 },  // demon-lite guards
-  { id: 'gargoylit',  x: 1340, y: 480, lvl: 14 },
-  { id: 'flarewing',  x: 1460, y: 760, lvl: 16, boss: true },
-];
-const templeFloorAt = (x, y) => TEMPLE_FLOORS.some(r => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
-
-const CAVE_W = 1100, CAVE_H = 800;
-const CAVE_FLOORS = [
-  { x0: 120, y0: 360, x1: 420, y1: 520 },
-  { x0: 420, y0: 400, x1: 660, y1: 470 },
-  { x0: 660, y0: 240, x1: 980, y1: 620 },
-];
-const CAVE_STAIRS_UP = { x: 200, y: 440 };
-const CAVE_CHEST = { x: 880, y: 320 };
-const CAVE_TORCHES = [{ x: 160, y: 380 }, { x: 720, y: 280 }, { x: 940, y: 560 }, { x: 700, y: 580 }];
-const CAVE_SPAWNS = [
-  { id: 'scarabling', x: 560, y: 440, lvl: 10 },
-  { id: 'dustnip',    x: 820, y: 360, lvl: 11 },
-  { id: 'pricklet',   x: 860, y: 540, lvl: 11 },
-  { id: 'scarabling', x: 720, y: 300, lvl: 10 },
-  { id: 'dustnip',    x: 300, y: 470, lvl: 9 },
-  { id: 'hornling',   x: 940, y: 280, lvl: 11 },
-];
-const caveFloorAt = (x, y) => CAVE_FLOORS.some(r => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
-
-function buildSandRoom(scene, texKey, W, H, floorFn, opts) {
-  if (scene.textures.exists(texKey)) return;
-  const T = 2, texW = W / T, texH = H / T;
-  const rng = _mkRng(opts.seed);
-  const I = _toABGR, P = a => a.map(I), pick = a => a[(rng() * a.length) | 0];
-  const FLOOR = P(opts.floor), CRACK = I(opts.crack), MOSS = I(opts.moss), WALL_E = I(opts.walle), WALL_B = I(opts.wallb), WALL = I(opts.wall);
-  const buf = new Uint32Array(texW * texH);
-  for (let gy = 0; gy < texH; gy++) for (let gx = 0; gx < texW; gx++) {
-    const cx = gx * T + 1, cy = gy * T + 1; let c;
-    if (floorFn(cx, cy)) { const r = rng(); c = r < 0.06 ? CRACK : (r < 0.1 ? MOSS : pick(FLOOR)); }
-    else { const near = floorFn(cx, cy + 8) || floorFn(cx, cy - 8) || floorFn(cx + 8, cy) || floorFn(cx - 8, cy); c = near ? WALL_E : (((gx % 10 === 0) || (gy % 8 === 0)) ? WALL_B : WALL); }
-    buf[gy * texW + gx] = c;
-  }
-  const tex = scene.textures.createCanvas(texKey, texW, texH);
-  const ctx = tex.getContext();
-  const imgData = ctx.createImageData(texW, texH);
-  new Uint32Array(imgData.data.buffer).set(buf);
-  ctx.putImageData(imgData, 0, 0);
-  for (let i = 0; i < 4; i++) { ctx.fillStyle = ['#6a5a44', '#55492f', '#3f3422', '#2a2216'][i]; ctx.fillRect((opts.stairs.x - 20) / T, (opts.stairs.y - 16 + i * 8) / T, 20, 4); }
-  ctx.fillStyle = '#8a5f3a'; ctx.fillRect((opts.chest.x - 12) / T, (opts.chest.y - 9) / T, 12, 9);
-  ctx.fillStyle = '#f0c040'; ctx.fillRect((opts.chest.x - 4) / T, (opts.chest.y - 9) / T, 4, 9);
-  if (opts.altar) { ctx.fillStyle = '#b8a47a'; ctx.fillRect((opts.altar.x - 18) / T, (opts.altar.y - 14) / T, 18, 12); ctx.fillStyle = '#9ad0e0'; ctx.fillRect((opts.altar.x - 6) / T, (opts.altar.y - 12) / T, 6, 5); }
-  tex.refresh();
-  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-}
-
-function buildTemple(scene) {
-  buildSandRoom(scene, 'pixeltemple', TEMPLE_W, TEMPLE_H, templeFloorAt, {
-    seed: 7007, floor: ['#cbb084', '#c2a878', '#d6bd8e'], crack: '#9c8458', moss: '#8a9a5a',
-    walle: '#5a4a30', wallb: '#3a2f1d', wall: '#2c2415',
-    stairs: TEMPLE_STAIRS_UP, chest: TEMPLE_CHEST, altar: TEMPLE_ALTAR,
-  });
-}
-function buildCave(scene) {
-  buildSandRoom(scene, 'pixelcave', CAVE_W, CAVE_H, caveFloorAt, {
-    seed: 3003, floor: ['#7a6a52', '#6e5f48', '#867559'], crack: '#4a3f2e', moss: '#5d6a4a',
-    walle: '#3a2f22', wallb: '#241d14', wall: '#1b150e',
-    stairs: CAVE_STAIRS_UP, chest: CAVE_CHEST,
-  });
 }

@@ -2,9 +2,11 @@
 // World pixels are 2 units (sample-C style). Rendering goes through a raw
 // pixel buffer so the big world still builds fast.
 //
-// The forest world (4000x3000): winding path, river + bridges, lake, meadow,
-// village + farm, cliff plateau with a ruined watchtower, courtyard ruins
-// with stairs to the Undercroft, and an east road to the next region.
+// The forest world (4000x3000) is Japan in spring: cherry trees, bamboo,
+// red torii gates, stone lanterns, a red bridge, a koi pond and a meadow of
+// blue irises. There is a village + farm, a cliff plateau with a ruined
+// watchtower, courtyard ruins with stairs to the Undercroft, and an east
+// road to the next region.
 
 const FOREST_W = 4000;
 const FOREST_H = 3000;
@@ -33,9 +35,9 @@ const STAIRS = { x: RUINS.x - 90, y: RUINS.y - 60 };
 
 // Village + farm (northwest)
 const HOUSES = [
-  { x: 760, y: 700, roof: '#c0533f' },
-  { x: 1040, y: 700, roof: '#3f6fc0' },
-  { x: 760, y: 930, roof: '#3f9b58' },
+  { x: 760, y: 700, roof: '#3c5684' },
+  { x: 1040, y: 700, roof: '#46505f' },
+  { x: 760, y: 930, roof: '#8a3a30' },
 ];
 const FARM = { x0: 1180, y0: 880, x1: 1560, y1: 1160, gate: [1330, 1410] };
 const FARM_FENCES = [
@@ -116,6 +118,11 @@ const isPath = (cx, cy) =>
   (Math.abs(cx - 2985) < 20 && cy >= 2540 && cy <= 2645) ||                               // ruins stub
   (Math.abs(cx - 3250) < 20 && cy >= 500 && cy <= 1410);                                  // plateau climb
 
+// Red torii gates stand over the path. (The big one in the pond is only for looking at.)
+const TORII = [250, 1722, 1962].map(y => ({ x: Math.round(spineX(y)), y })).concat([{ x: 2985, y: 2606 }, { x: 3250, y: 1210 }]);
+const TORII_POST = 44;                                   // how far each post is from the middle
+const LANTERNS = [].concat(...TORII.map(t => [{ x: t.x - 74, y: t.y + 20 }, { x: t.x + 74, y: t.y + 20 }]), [[900, 748], [1190, 748], [1520, 752], [1790, 748], [660, 2226], [860, 2226], [2560, 1346], [3020, 1346]].map(p => ({ x: p[0], y: p[1] })));
+
 function buildPixelForest(scene) {
   if (scene.textures.exists('pixelforest')) return;
 
@@ -174,17 +181,18 @@ function buildPixelForest(scene) {
   const rippleF = field(40, 0);
   const F = (f, gx, gy) => f[(gy >> 2) * fw + (gx >> 2)];
 
-  const GRASS_A = P(['#7ebe6a', '#8fca77', '#76b663', '#86c471']);
-  const GRASS_B = P(['#8cc26f', '#97cc7c', '#84ba68', '#90c674']);
-  const TALL_A = I('#639e51'), TALL_B = I('#578f47'), TALL_T = I('#7fbf68');
-  const DARKG = P(['#3f7a3a', '#356c31', '#488542']);
+  const GRASS_A = P(['#5fa858', '#6bb262', '#58a052', '#65ad5d']);
+  const GRASS_B = P(['#6cb062', '#77ba6c', '#64a85b', '#70b466']);
+  const TALL_A = I('#418a4b'), TALL_B = I('#387d42'), TALL_T = I('#63ab5c');
+  const DARKG = P(['#2f6b3c', '#275e34', '#377544']);
   const DIRT = P(['#d8b07a', '#cda46e', '#e0bb88']);
   const DIRT_EDGE = I('#b08c5a'), PEBBLE = I('#a98a5e');
   const WATER = P(['#74b9ff', '#5fa8f5', '#82c3ff']);
   const WATER_DEEP = P(['#4a90d9', '#3f82c9']);
   const RIPPLE = I('#9ed2ff'), SPARK = I('#dff3ff');
   const SAND = P(['#e8d5a3', '#e0cb95']);
-  const PLANK = P(['#a9784a', '#9a6c40', '#b8865a']);
+  const PLANK = P(['#a9784a', '#a07146', '#b2815a']), PLANK_GAP = I('#6f4c2e');
+  const VERM = P(['#d23a24', '#c93521']), VERM_HI = I('#f06a4c'), VERM_LO = I('#8f2416'), CAP = I('#20283c'), BRASS = I('#e8b83c');
   const STONE_FLOOR = P(['#a8a8b0', '#9b9ba3', '#b4b4bc']);
   const STONE_WALL = P(['#8a8a94', '#7c7c86']);
   const CRACK = I('#6e6e76'), MOSS = I('#7da06a');
@@ -195,15 +203,17 @@ function buildPixelForest(scene) {
   const SOIL = P(['#7a5a3a', '#6e5034', '#86643f']);
   const SPROUT = P(['#5fae4e', '#6fbe5d']);
   const PUMPKIN = I('#e8842c');
-  const PETALC = I('#ffd1e8'), FLOWERP = I('#ff9ff3'), FLOWERY = I('#fff7ae'),
-        TUFT = I('#5e9c50'), SHROOM = I('#d63031');
+  const IRIS = I('#5d62e0'), IRIS_D = I('#3f3fb8'), WHITEF = I('#f1f5ff'), FLOWERY = I('#f5cf4a'),   // a meadow of blue irises
+        TUFT = I('#46884a'), SHROOM = I('#d63031');
+  const FALLEN = P(['#ffc4da', '#f7a9c9', '#ffe1ec']);                                                 // petals under the cherry trees
 
   // ---- procedural trees + rocks ----
   FOREST_TREES = [];
   FOREST_ROCKS = [];
   const clearOfPath = (x, y, m) => {
-    for (let dx = -m; dx <= m; dx += m) {
-      for (let dy = -m; dy <= m; dy += m) {
+    const step = m / Math.ceil(m / 15);                  // look closely: no tree may stand in the road
+    for (let dx = -m; dx <= m + 1; dx += step) {
+      for (let dy = -m; dy <= m + 1; dy += step) {
         if (isPath(x + dx, y + dy)) return false;
       }
     }
@@ -221,6 +231,7 @@ function buildPixelForest(scene) {
     if (Math.abs(x - TOWER.x) < 130 && Math.abs(y - TOWER.y) < 130) return false;
     if (x > 3650 && Math.abs(y - 1400) < 150) return false; // desert road corridor
     if (y < 260 && Math.abs(x - FOREST_W / 2) < 230) return false;
+    if (TORII.some(g => Math.abs(x - g.x) < 130 && y > g.y - 130 && y < g.y + 70) || LANTERNS.some(l => Math.abs(x - l.x) < 56 && Math.abs(y - l.y) < 60)) return false;
     for (const sp of FOREST_SPAWNS) {
       if (Math.abs(x - sp.x) < 150 && Math.abs(y - sp.y) < 130) return false;
     }
@@ -232,14 +243,19 @@ function buildPixelForest(scene) {
     }
     return true;
   };
-  for (let i = 0; i < 4200 && FOREST_TREES.length < 110; i++) {
+  // an avenue of cherry trees on both sides of the big path
+  for (let y = 150, k = 0; y < 2880; y += 66, k++) {
+    const side = k % 2 ? 1 : -1, x = Math.round(spineX(y) + side * (112 + rng() * 46)), s = 0.95 + rng() * 0.35;
+    if (treeOk(x, y, s * 0.8)) FOREST_TREES.push({ x, y, s, pine: false, bamboo: false, white: rng() < 0.18 });
+  }
+  for (let i = 0; i < 9000 && FOREST_TREES.length < 230; i++) {
     const x = Math.round(90 + rng() * (FOREST_W - 180));
     const y = Math.round(90 + rng() * (FOREST_H - 200));
     const s = 0.8 + rng() * 0.5;
     if (treeOk(x, y, s)) {
       const onPlateau = cliffV(x, y) < 0.8;
-      const pine = onPlateau || rng() < 0.30;
-      FOREST_TREES.push({ x, y, s, pine, white: !pine && rng() < 0.15 });
+      const pine = onPlateau || rng() < 0.30, bamboo = pine && !onPlateau && rng() < 0.62;
+      FOREST_TREES.push({ x, y, s, pine: pine && !bamboo, bamboo, white: !pine && rng() < 0.2 });
     }
   }
   const rockOk = (x, y) => {
@@ -305,7 +321,7 @@ function buildPixelForest(scene) {
         (Math.abs(cx - 3250) < 20 && cy >= 500 && cy <= 1410);
 
       if (rivD < 38) {
-        if (onBridge(cx)) c = pick(PLANK);
+        if (onBridge(cx)) c = ((cy | 0) % 12) < 2 ? PLANK_GAP : pick(PLANK);
         else if (rivD > 28) c = pick(WATER_DEEP);
         else if (F(rippleF, gx, gy) > 0.68) c = RIPPLE;
         else c = rng() < 0.03 ? SPARK : pick(WATER);
@@ -362,20 +378,13 @@ function buildPixelForest(scene) {
         } else if (gx < 3 || gx >= texW - 3 || gy < 3 || gy >= texH - 3) {
           c = pick(DARKG);
         } else {
-          const inMeadow = meadowV(cx, cy) < 1;
-          const meadowFade = meadowV(cx, cy) < 1.35;
-          const fn = F(flowerF, gx, gy);
-          const flowerChance = inMeadow ? 0.17 : (meadowFade ? 0.09 : (fn > 0.62 ? 0.09 : 0.012));
-          const r = rng();
-          if (r < flowerChance * 0.5) c = PETALC;
-          else if (r < flowerChance * 0.82) c = FLOWERP;
-          else if (r < flowerChance) c = FLOWERY;
-          else if (F(tallF, gx, gy) > 0.64) {
+          const fn = F(flowerF, gx, gy), r = rng();
+          if (F(tallF, gx, gy) > 0.64) {
             c = ((gx + gy) & 1) === 0 ? TALL_A : TALL_B;
             if (rng() < 0.05) c = TALL_T;
-          } else if (r < flowerChance + 0.003 && fn > 0.6) {
+          } else if (r < 0.0006 && fn > 0.6) {
             c = SHROOM;
-          } else if (r < flowerChance + 0.04) {
+          } else if (r < 0.03) {
             c = TUFT;
           } else {
             const base = F(meadowF, gx, gy) > 0.5 ? GRASS_A : GRASS_B;
@@ -400,6 +409,36 @@ function buildPixelForest(scene) {
   };
   const put = (gx, gy, c) => { buf[gy * texW + gx] = c; };
 
+  // little flowers: a whole meadow of blue irises, and patches of them here and there
+  for (let i = 0; i < 26000; i++) {
+    const meadow = i < 5200, x = meadow ? MEADOW.x + (rng() - 0.5) * MEADOW.rx * 2.4 : 40 + rng() * (FOREST_W - 80), y = meadow ? MEADOW.y + (rng() - 0.5) * MEADOW.ry * 2.4 : 40 + rng() * (FOREST_H - 80), gx = (x / T) | 0, gy = (y / T) | 0;
+    if (meadow ? rng() > 1.35 - meadowV(x, y) : (F(flowerF, gx, gy) < 0.7 && rng() > 0.03)) continue;
+    if (isPath(x, y) || Math.abs(y - riverY(x)) < 54 || pondV(x, y) < 1.3 || inRuinsBox(x, y, 12) || cliffV(x, y) < 1.2 || (x > 640 && x < FARM.x1 + 20 && y > 600 && y < FARM.y1 + 20)) continue;
+    const q = rng(), c = q < 0.46 ? IRIS : (q < 0.74 ? IRIS_D : (q < 0.92 ? WHITEF : FLOWERY));
+    put(gx, gy + 1, TUFT); put(gx, gy + 2, TUFT); put(gx - 1, gy, c); put(gx + 1, gy, c); put(gx, gy - 1, c); put(gx, gy, q < 0.74 ? FLOWERY : c);
+  }
+
+  // petals lie thick under the cherry trees, on the grass and on the path
+  FOREST_TREES.forEach(t => {
+    if (t.pine || t.bamboo) return;
+    const rx = 84 * t.s, ry = 58 * t.s, y0 = t.y + 26 * t.s;
+    forBox(t.x - rx, y0 - ry, t.x + rx, y0 + ry, (gx, gy, cx, cy) => { const v = Math.pow((cx - t.x) / rx, 2) + Math.pow((cy - y0) / ry, 2); if (v < 1 && rng() < 0.3 * (1 - v)) put(gx, gy, pick(FALLEN)); });
+  });
+
+  // red railings on both sides of each bridge
+  BRIDGE_XS.forEach(b => [b[0] + 4, b[1] - 4].forEach(rx => forBox(rx - 5, riverY(rx) - 52, rx + 5, riverY(rx) + 52, (gx, gy, cx, cy) => {
+    const along = (cy - riverY(rx) + 52) % 26, dx = cx - rx;
+    if (along < 9) put(gx, gy, along < 3 ? BRASS : (dx < -1 ? VERM_HI : pick(VERM)));        // post with a brass cap
+    else if (Math.abs(dx) < 3) put(gx, gy, dx < 0 ? pick(VERM) : VERM_LO);
+  })));
+
+  // lily pads on the pond
+  const PAD = P(['#3f8f4c', '#4a9c56']), PAD_HI = I('#7cc47c'), LOTUS = I('#fff4f8');
+  [[-96, -34, 1], [-78, -8, 0], [-112, 14, 0], [88, 40, 1], [112, 18, 0], [66, 58, 0], [104, -36, 0], [-30, 66, 1], [-52, 54, 0]].forEach(l => {
+    const px = POND.x + l[0], py = POND.y + l[1];
+    forBox(px - 13, py - 9, px + 13, py + 9, (gx, gy, cx, cy) => { const dx = cx - px, dy = cy - py; if (Math.pow(dx / 12, 2) + Math.pow(dy / 8, 2) < 1 && !(dx > 1 && Math.abs(dy) < 2.5)) put(gx, gy, dy < -3 ? PAD_HI : pick(PAD)); if (l[2] && Math.abs(dx + 2) + Math.abs(dy + 1) < 5) put(gx, gy, Math.abs(dx + 2) + Math.abs(dy + 1) < 2 ? FLOWERY : LOTUS); });
+  });
+
   // rocks
   const ROCK_HI = I('#c4c9ce'), ROCK_MID = P(['#9aa0a6', '#7d848a']);
   FOREST_ROCKS.forEach(rk => {
@@ -410,7 +449,7 @@ function buildPixelForest(scene) {
   });
 
   // berry bushes
-  const BUSH = P(['#3f7a3a', '#356c31', '#488542']);
+  const BUSH = P(['#2f6b3c', '#275e34', '#377544']);
   const BERRY = I('#e84353');
   BERRY_SPOTS.forEach(b => {
     forBox(b.x - 24, b.y - 17, b.x + 24, b.y + 17, (gx, gy, cx, cy) => {
@@ -469,31 +508,27 @@ function buildPixelForest(scene) {
     }
   });
 
-  // houses
+  // houses: curved tile roofs, white walls with dark timber, sliding paper doors
+  const PLASTER = P(['#f3eee0', '#ebe4d2']), TIMBER = I('#4b3526'), SHOJI = I('#fff3cf'), NOREN = I('#24407a'), STONE_B = P(['#8f97a3', '#7f8793']);
   HOUSES.forEach(h => {
-    const roofC = I(h.roof);
-    const roofHi = tintI(roofC, 1.25), roofLo = tintI(roofC, 0.7);
-    const WALLC = P(['#e8d8b8', '#e0d0ae']);
-    const DOOR = I('#5e4630'), WIN = I('#9ecbff'), FRAME = I('#6b4628');
-    forBox(h.x - 62, h.y - 50, h.x + 62, h.y + 44, (gx, gy, cx, cy) => {
-      const dx = cx - h.x, dy = cy - h.y;
-      if (dy <= 2) {
-        // roof with overhang + ridge
-        if (Math.abs(dx) < 62 && dy > -50) {
-          let c = roofC;
-          if (dy < -42) c = roofHi;
-          else if (dy > -4) c = roofLo;
-          else if (((cx + cy) & 7) < 1) c = roofLo; // shingle hint
-          put(gx, gy, c);
-        }
-      } else if (dy <= 44 && Math.abs(dx) < 55) {
-        let c = pick(WALLC);
-        if (Math.abs(dx) < 9 && dy > 16) c = DOOR;                       // door
-        else if (Math.abs(Math.abs(dx) - 32) < 7 && dy > 8 && dy < 24) { // windows
-          c = (Math.abs(Math.abs(dx) - 32) > 5 || dy < 10 || dy > 22) ? FRAME : WIN;
-        } else if (dy > 40) c = FRAME;                                   // base
-        put(gx, gy, c);
+    const roofC = I(h.roof), roofHi = tintI(roofC, 1.4), roofLo = tintI(roofC, 0.66), roofMid = tintI(roofC, 0.86);
+    forBox(h.x - 74, h.y - 60, h.x + 74, h.y + 46, (gx, gy, cx, cy) => {
+      const dx = cx - h.x, ax = Math.abs(dx), dy = cy - h.y + (ax > 50 ? (ax - 50) * (ax - 50) * 0.022 : 0);     // the corners curl up
+      if (dy > -56 && dy <= 4) {
+        const half = 50 + (dy + 56) / 60 * 22; if (ax > half) return;
+        let c = ((dx + 200) | 0) % 8 < 2 ? roofLo : (((dy + 60) | 0) % 10 < 2 ? roofMid : roofC);                    // rows of tiles
+        if (dy < -50) c = ax > 42 ? BRASS : roofLo; else if (dy < -46) c = roofHi; else if (dy > 0) c = roofHi; else if (dy > -3) c = roofLo;
+        put(gx, gy, c); return;
       }
+      const wy = cy - h.y; if (wy <= 4 || wy > 44 || ax > 56) return;
+      let c = pick(PLASTER);
+      if (wy < 9) c = tintI(PLASTER[1], 0.72);                                                                        // the roof's shadow
+      if (ax > 52 || (ax > 20 && ax < 24) || wy > 38) c = TIMBER;
+      if (ax <= 20 && wy > 12) c = ax < 1.5 || ax > 18 || ((ax | 0) % 7) < 1.5 || ((wy | 0) % 9) < 2 ? TIMBER : SHOJI;  // paper door
+      if (ax <= 20 && wy > 10 && wy <= 18) c = (ax | 0) % 10 < 1.5 ? TIMBER : NOREN;                                     // blue door curtain
+      if (ax > 29 && ax < 47 && wy > 13 && wy < 30) c = ax < 31 || ax > 45 || wy < 15 || wy > 28 || ((ax | 0) % 6) < 1.5 ? TIMBER : SHOJI;
+      if (wy > 40) c = pick(STONE_B);
+      put(gx, gy, c);
     });
   });
 
@@ -527,8 +562,9 @@ function buildPixelForest(scene) {
   });
 
   // trunks
-  const TRUNK = P(['#7a5230', '#6b4628']), TRUNK_HI = I('#8a5f3a');
+  const TRUNK = P(['#4f382c', '#432f25']), TRUNK_HI = I('#6f5140');
   FOREST_TREES.forEach(t => {
+    if (t.bamboo) return;
     forBox(t.x - 14 * t.s, t.y + 8 * t.s, t.x + 14 * t.s, t.y + 36 * t.s, (gx, gy, cx, cy) => {
       const dx = cx - t.x, dy = cy - t.y;
       const flare = dy > 26 * t.s && dy < 34 * t.s ? 4 : 0;
@@ -548,46 +584,37 @@ function buildPixelForest(scene) {
 
   // ---- canopy layer ----
   const topBuf = new Uint32Array(texW * texH); // transparent
-  const PINK_HI = I('#fdd7e7'), PINK_MID = P(['#f8b8d4', '#f6aecb']), PINK_LO = P(['#ef93ba', '#e88bb0']), PINK_RIM = I('#d4709a');
-  const WHITE_HI = I('#ffffff'), WHITE_MID = P(['#f3eef2', '#ece6ea']), WHITE_LO = P(['#d8cfd6', '#cfc5cd']), WHITE_RIM = I('#b9aeba');
-  const PINE_HI = I('#4d8f52'), PINE_MID = P(['#3a7d3f', '#357539']), PINE_LO = P(['#2b6330', '#275c2c']), PINE_RIM = I('#1e4a22');
-  const PINE_SNOW = I('#7fbf8a'), WHITE_DOT = I('#ffffff');
+  const PINK = { hi: I('#ffe0ec'), mid: P(['#fbbbd4', '#f7adca']), lo: P(['#ea8fb3', '#e283a9']), rim: I('#bd5a84'), dot: I('#fff4f8') };
+  const WHITE = { hi: I('#ffffff'), mid: P(['#f8eef4', '#f1e5ee']), lo: P(['#dccbdb', '#d3c0d3']), rim: I('#a68fae'), dot: I('#ffd3e4') };
+  const PINE_HI = I('#4b9462'), PINE_MID = P(['#357c4d', '#307347']), PINE_LO = P(['#235c39', '#1f5333']), PINE_RIM = I('#143d26');
+  const CANE = I('#7fb04a'), CANE_HI = I('#b2d673'), CANE_LO = I('#56833a'), KNOT = I('#d8e8a0'), BLADE = P(['#4f9a48', '#5fab50', '#3f8640']), BLADE_HI = I('#93cc6a');
+  const PUFFS = [[0, -3, 25], [-18, 5, 18], [18, 4, 18], [-10, -15, 17], [11, -15, 17], [0, 9, 17]];     // a cherry tree is a heap of little clouds
   const putT = (gx, gy, c) => { topBuf[gy * texW + gx] = c; };
   FOREST_TREES.forEach(t => {
     const R = 37 * t.s;
-    if (t.pine) {
-      forBox(t.x - R, t.y - R * 1.3, t.x + R, t.y + 16 * t.s, (gx, gy, cx, cy) => {
-        const dy = cy - (t.y - R * 1.3);
-        const frac = dy / (R * 1.3 + 16 * t.s);
-        if (frac < 0 || frac > 1) return;
-        const half = 4 + frac * 28 * t.s;
-        const dx = Math.abs(cx - t.x);
-        if (dx < half) {
-          let c;
-          if (rng() < 0.04) c = PINE_SNOW;
-          else if (dx > half - 4) c = PINE_RIM;
-          else if (frac < 0.3) c = PINE_HI;
-          else if (frac < 0.65) c = pick(PINE_MID);
-          else c = pick(PINE_LO);
-          putT(gx, gy, c);
+    if (t.bamboo) {
+      [-20, -11, -3, 6, 14, 21].forEach((o, i) => {
+        const x0 = t.x + o * t.s, lean = o * 0.22, tall = (66 + ((i * 37) % 17)) * t.s, foot = t.y + (30 + (i % 3) * 3) * t.s;
+        forBox(x0 - 16, foot - tall, x0 + 16, foot, (gx, gy, cx, cy) => { const k = (foot - cy) / tall, d = cx - (x0 + lean * k * k * 2); if (Math.abs(d) < 2.6) putT(gx, gy, ((foot - cy) | 0) % 16 < 2 ? KNOT : (d < -1 ? CANE_HI : (d > 1 ? CANE_LO : CANE))); });
+        for (let l = 0; l < 9; l++) {                                     // long thin leaves near the top
+          const a = rng() * 6.28, r = 5 + rng() * 15 * t.s, lx = x0 + lean * 2 + Math.cos(a) * r, ly = foot - tall * (0.72 + rng() * 0.3) + Math.sin(a) * r * 0.6, w = rng() < 0.5 ? 1 : -1, col = rng() < 0.25 ? BLADE_HI : pick(BLADE);
+          for (let q = -4; q <= 4; q++) { const gx = ((lx + q * 2.2) / T) | 0, gy = ((ly + q * w * 0.9 + q * q * 0.12) / T) | 0; if (gx > 0 && gy > 0 && gx < texW && gy < texH) { putT(gx, gy, col); if (Math.abs(q) < 3) putT(gx, gy + 1, col); } }
         }
       });
+    } else if (t.pine) {
+      forBox(t.x - R, t.y - R * 1.3, t.x + R, t.y + 16 * t.s, (gx, gy, cx, cy) => {
+        const frac = (cy - (t.y - R * 1.3)) / (R * 1.3 + 16 * t.s); if (frac < 0 || frac > 1) return;
+        const step = (frac * 3) % 1, half = (6 + frac * 18 + step * 10) * t.s, dx = Math.abs(cx - t.x); if (dx > half) return;   // three flat shelves of needles
+        putT(gx, gy, step > 0.86 || dx > half - 3 ? PINE_RIM : (step < 0.24 ? PINE_HI : (step < 0.58 ? pick(PINE_MID) : pick(PINE_LO))));
+      });
     } else {
+      const C = t.white ? WHITE : PINK;
       forBox(t.x - R - 6, t.y - R - 6, t.x + R + 6, t.y + R * 0.8 + 6, (gx, gy, cx, cy) => {
-        const dx = cx - t.x;
-        const dy = (cy - t.y + 5 * t.s) * 1.18;
-        const d = Math.sqrt(dx * dx + dy * dy);
-        const edge = (32 + rng() * 5) * t.s;
-        if (d < edge) {
-          let c;
-          const light = (dx * 0.5 + dy) / (34 * t.s);
-          if (rng() < 0.05) c = WHITE_DOT;
-          else if (d > edge - 4 && dy > 0) c = t.white ? WHITE_RIM : PINK_RIM;
-          else if (light < -0.35) c = t.white ? WHITE_HI : PINK_HI;
-          else if (light < 0.35) c = pick(t.white ? WHITE_MID : PINK_MID);
-          else c = pick(t.white ? WHITE_LO : PINK_LO);
-          putT(gx, gy, c);
-        }
+        let best = 9, light = 0; const wob = rng() * 0.07;
+        for (const p of PUFFS) { const dx = (cx - t.x) / t.s - p[0], dy = ((cy - t.y) / t.s - p[1]) * 1.12, d = Math.sqrt(dx * dx + dy * dy) / p[2] + wob; if (d < best) { best = d; light = (dx * 0.45 + dy) / p[2]; } }
+        if (best > 1) return;
+        const low = (cy - t.y) / (30 * t.s) * 0.35, l = light + low;
+        putT(gx, gy, rng() < 0.05 ? C.dot : (best > 0.9 && l > 0.1 ? C.rim : (l < -0.42 ? C.hi : (l < 0.34 ? pick(C.mid) : pick(C.lo)))));
       });
     }
   });
@@ -602,10 +629,11 @@ function buildPixelForest(scene) {
   if (!scene.textures.exists('petal')) {
     const p = scene.textures.createCanvas('petal', 6, 6);
     const pctx = p.getContext();
-    pctx.fillStyle = '#ffc2dd'; pctx.fillRect(1, 1, 4, 3);
-    pctx.fillStyle = '#ff9ff3'; pctx.fillRect(2, 3, 3, 2);
+    pctx.fillStyle = '#ffd3e2'; pctx.fillRect(1, 1, 4, 3);
+    pctx.fillStyle = '#f79cc0'; pctx.fillRect(2, 3, 3, 2);
     p.refresh();
   }
+  buildJapan(scene);
   if (!scene.textures.exists('dust')) {
     const dt = scene.textures.createCanvas('dust', 5, 5);
     dt.getContext().fillStyle = '#e6dcc8';
@@ -614,122 +642,28 @@ function buildPixelForest(scene) {
   }
 }
 
-// ============================================================
-// THE UNDERCROFT (unchanged layout, micro-pixel render)
-// ============================================================
-const DUNGEON_W = 1600;
-const DUNGEON_H = 1200;
-
-const DUNGEON_FLOORS = [
-  { x0: 140, y0: 700, x1: 460, y1: 1000 },
-  { x0: 460, y0: 790, x1: 760, y1: 880 },
-  { x0: 760, y0: 620, x1: 1100, y1: 1000 },
-  { x0: 880, y0: 440, x1: 980, y1: 620 },
-  { x0: 700, y0: 180, x1: 1150, y1: 440 },
-  { x0: 1150, y0: 260, x1: 1300, y1: 360 },
-  { x0: 1300, y0: 160, x1: 1560, y1: 520 },
-  { x0: 1100, y0: 760, x1: 1240, y1: 860 },
-  { x0: 1240, y0: 600, x1: 1560, y1: 1060 },
-];
-const DUNGEON_STAIRS_UP = { x: 230, y: 840 };
-const DUNGEON_CHEST = { x: 1480, y: 240 };
-const THRONE = { x: 1400, y: 660 };
-const DUNGEON_TORCHES = [
-  { x: 180, y: 720 }, { x: 420, y: 720 }, { x: 800, y: 640 }, { x: 1060, y: 640 },
-  { x: 740, y: 200 }, { x: 1110, y: 200 }, { x: 1340, y: 180 }, { x: 1520, y: 180 },
-  { x: 1280, y: 620 }, { x: 1520, y: 620 }, { x: 1280, y: 1040 }, { x: 1520, y: 1040 },
-  { x: 930, y: 460 },
-];
-const DUNGEON_SPAWNS = [
-  { id: 'boneling',  x: 1380, y: 430, lvl: 7 },
-  { id: 'gloomling', x: 900,  y: 820, lvl: 6 },
-  { id: 'batling',   x: 920,  y: 300, lvl: 6 },
-  { id: 'emberling', x: 350,  y: 780, lvl: 5 },
-  { id: 'gloomling', x: 1000, y: 380, lvl: 7 },
-  { id: 'impling',   x: 800,  y: 230, lvl: 8 },   // demon-lite guards
-  { id: 'hornling',  x: 1340, y: 980, lvl: 9 },
-  { id: 'purple',    x: 1450, y: 860, lvl: 10, boss: true },
-];
-const dungeonFloorAt = (x, y) =>
-  DUNGEON_FLOORS.some(r => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
-
-function buildDungeon(scene) {
-  if (scene.textures.exists('pixeldungeon')) return;
-  const T = 2;
-  const texW = DUNGEON_W / T, texH = DUNGEON_H / T;
-  let seed = 4242;
-  const rng = () => {
-    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const I = hex => {
-    const n = parseInt(hex.slice(1), 16);
-    return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | ((n >> 16) & 255)) >>> 0;
-  };
-  const P = arr => arr.map(I);
-  const pick = arr => arr[(rng() * arr.length) | 0];
-
-  const FLOOR = P(['#4d4d59', '#454552', '#565664']);
-  const CRACK = I('#33333d'), MOSS = I('#5d7a5d');
-  const CARPET = P(['#8b2635', '#a03040']), CARPET_D = I('#7a1f2b');
-  const WALL_E = I('#2e2e38'), WALL_B = I('#23232c'), WALL = I('#1d1d24');
-
-  const buf = new Uint32Array(texW * texH);
-  for (let gy = 0; gy < texH; gy++) {
-    for (let gx = 0; gx < texW; gx++) {
-      const cx = gx * T + 1, cy = gy * T + 1;
-      let c;
-      if (dungeonFloorAt(cx, cy)) {
-        const r = rng();
-        if (r < 0.05) c = CRACK;
-        else if (r < 0.09) c = MOSS;
-        else c = pick(FLOOR);
-        if (cx > 1240 && Math.abs(cx - THRONE.x) < 26 && cy > 640 && cy < 1020) {
-          c = rng() < 0.1 ? CARPET_D : pick(CARPET);
-        }
-      } else {
-        const near = dungeonFloorAt(cx, cy + 8) || dungeonFloorAt(cx, cy - 8) ||
-                     dungeonFloorAt(cx + 8, cy) || dungeonFloorAt(cx - 8, cy);
-        if (near) c = WALL_E;
-        else c = ((gx % 10 === 0) || (gy % 8 === 0)) ? WALL_B : WALL;
-      }
-      buf[gy * texW + gx] = c;
-    }
-  }
-  const tex = scene.textures.createCanvas('pixeldungeon', texW, texH);
-  const ctx = tex.getContext();
-  const imgData = ctx.createImageData(texW, texH);
-  new Uint32Array(imgData.data.buffer).set(buf);
-  ctx.putImageData(imgData, 0, 0);
-  // throne + stairs + chest detail (drawn at texture scale)
-  ctx.fillStyle = '#b8b8c4';
-  ctx.fillRect((THRONE.x - 21) / T, (THRONE.y - 24) / T, 21, 18);
-  ctx.fillStyle = '#f0c040';
-  ctx.fillRect((THRONE.x - 12) / T, (THRONE.y - 18) / T, 12, 6);
-  ctx.fillStyle = '#8b2635';
-  ctx.fillRect((THRONE.x - 12) / T, (THRONE.y - 4) / T, 12, 6);
-  for (let i = 0; i < 4; i++) {
-    ctx.fillStyle = ['#6a6a74', '#55555f', '#3f3f49', '#2a2a33'][i];
-    ctx.fillRect((DUNGEON_STAIRS_UP.x - 20) / T, (DUNGEON_STAIRS_UP.y - 16 + i * 8) / T, 20, 4);
-  }
-  ctx.fillStyle = '#8a5f3a';
-  ctx.fillRect((DUNGEON_CHEST.x - 12) / T, (DUNGEON_CHEST.y - 9) / T, 12, 9);
-  ctx.fillStyle = '#f0c040';
-  ctx.fillRect((DUNGEON_CHEST.x - 4) / T, (DUNGEON_CHEST.y - 9) / T, 4, 9);
-  tex.refresh();
-
-  if (!scene.textures.exists('darkness')) {
-    const S = 1800;
-    const dk = scene.textures.createCanvas('darkness', S, S);
-    const dctx = dk.getContext();
-    const grad = dctx.createRadialGradient(S / 2, S / 2, 130, S / 2, S / 2, 760);
-    grad.addColorStop(0, 'rgba(4,4,12,0)');
-    grad.addColorStop(0.5, 'rgba(4,4,12,0.55)');
-    grad.addColorStop(1, 'rgba(4,4,12,0.9)');
-    dctx.fillStyle = grad;
-    dctx.fillRect(0, 0, S, S);
-    dk.refresh();
-  }
+// Things that stand up, so you can walk behind them: gate, lantern, koi
+function buildJapan(scene) {
+  if (scene.textures.exists('torii')) return;
+  const make = (key, w, h, fn) => { const t = scene.textures.createCanvas(key, w, h), c = t.getContext(); fn((x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); }); t.refresh(); t.setFilter(1); };
+  const RED = '#d23a24', HI = '#f2704f', LO = '#92261a', CAP = '#20283c', CAP_HI = '#3f4b6b';
+  make('torii', 80, 62, R => {
+    const curl = x => -Math.round(Math.pow(Math.abs(x - 39.5) / 39.5, 3) * 4);          // the top beam curls up at the ends
+    [[15, 1], [58, -1]].forEach(p => {                                                   // two posts, leaning in a little
+      for (let y = 14; y < 58; y++) { const o = Math.round((58 - y) / 44 * 2) * p[1], x = p[0] + o; R(x, y, 7, 1, RED); R(x, y, 2, 1, HI); R(x + 6, y, 1, 1, LO); }
+      R(p[0] - 1, 52, 9, 6, CAP); R(p[0] - 1, 52, 2, 6, CAP_HI); R(p[0] - 3, 57, 13, 5, '#8f97a3'); R(p[0] - 3, 57, 13, 1, '#c3cad4'); R(p[0] - 3, 61, 13, 1, '#5f6773');
+    });
+    R(8, 22, 64, 6, RED); R(8, 22, 64, 1, HI); R(8, 27, 64, 1, LO);                      // lower beam
+    for (let x = 3; x < 77; x++) { const d = curl(x); R(x, 10 + d, 1, 5, RED); R(x, 14 + d, 1, 1, LO); }
+    for (let x = 0; x < 80; x++) { const d = curl(x); R(x, 5 + d, 1, 5, CAP); R(x, 5 + d, 1, 1, CAP_HI); }
+    R(34, 12, 12, 13, '#e8b83c'); R(35, 13, 10, 11, '#1d3a78');                          // a sign with a cherry blossom on it
+    [[39, 14], [42, 16], [41, 20], [37, 20], [36, 16]].forEach(p => R(p[0], p[1], 2, 2, '#ffd3e2')); R(38, 16, 4, 4, '#ffb3cd'); R(39, 17, 2, 2, '#ffe08a');
+  });
+  make('lantern', 20, 30, R => {
+    const A = '#9aa3b0', B = '#c5ccd6', D = '#636c7a';
+    R(9, 0, 2, 2, B); R(7, 2, 6, 2, A); R(4, 4, 12, 2, A); R(2, 6, 16, 2, B); R(1, 7, 3, 1, B); R(16, 7, 3, 1, D); R(2, 8, 16, 1, D);
+    R(5, 9, 10, 7, A); R(5, 9, 2, 7, B); R(13, 9, 2, 7, D); R(7, 10, 6, 5, '#ffcf5a'); R(8, 11, 3, 3, '#fff3c4'); R(9.500, 10, 1, 5, D);
+    R(4, 16, 12, 2, B); R(5, 18, 10, 1, D); R(8, 19, 4, 7, A); R(8, 19, 1, 7, B); R(11, 19, 1, 7, D); R(5, 26, 10, 2, B); R(3, 28, 14, 2, A); R(3, 29, 14, 1, D);
+  });
+  [['koi1', '#fff', '#f0592b'], ['koi2', '#f0592b', '#ffd23f'], ['koi3', '#ffd23f', '#fff'], ['koi4', '#2c3552', '#8ea4d8']].forEach(k => make(k[0], 13, 7, R => { R(3, 2, 8, 3, k[1]); R(4, 1, 5, 5, k[1]); R(11, 3, 1, 1, k[1]); R(5, 1, 2, 3, k[2]); R(8, 3, 2, 2, k[2]); R(0, 1, 2, 1, k[1]); R(0, 5, 2, 1, k[1]); R(1, 2, 2, 3, k[1]); R(10, 2, 1, 1, '#141c30'); }));
 }

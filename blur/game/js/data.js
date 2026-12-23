@@ -1,35 +1,89 @@
 // BLURBOUND - game data and shared state
 
-const GAME_W = 800;
-const GAME_H = 600;
+const rand = (a, b) => a + Math.random() * (b - a);
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// "2 BERRIES", not "2 BERRYS"
+const plural = (name, n) => n === 1 ? name : (/[^AEIOU]Y$/.test(name) ? name.slice(0, -1) + 'IES' : name + 'S');
+
+// A rare Blur you beat takes a nap this long. Then it is back home.
+const BLUR_NAP = 45000;
+const napping = id => Date.now() - (G.defeatedThisVisit[id] || 0) < BLUR_NAP;
 
 // ============================================================
-// SKILLS - every creature has an attack; classes add flavor.
-// fx: charge | calm | twice | stun | weaken | guard | leech
+// ATTACKS - what a creature DOES. Every Blur has three moves that
+// nobody else has. (The Fruits of the Spirit are not punches. They
+// are super powers, and they live in fruits.js.)
+//
+// The free move EARNS a star, the big moves SPEND stars.
+// cost: stars it uses | power: how hard | hits: how many rings to time
+// breaks: smashes shields | fx: the extra thing it does
+// look: how it moves on the screen (attacks.js) | light: dark letters on a bright button
 // ============================================================
 const SKILLS = {
-  strike:     { name: 'STRIKE',      color: '#dddddd', power: 1.0,  tip: 'attack' },
-  joy:        { name: 'STRIKE',      color: '#fdcb6e', power: 1.1,  tip: 'attack!' },
-  rockthrow:  { name: 'ROCK THROW',  color: '#b2bec3', power: 1.35, tip: 'big hit' },
-  patience:   { name: 'PATIENCE',    color: '#a29bfe', fx: 'charge', tip: 'charge up' },
-  peace:      { name: 'PEACE',       color: '#74b9ff', fx: 'calm',  tip: 'calm the enemy' },
-  sugarrush:  { name: 'SUGAR RUSH',  color: '#ff9ff3', power: 0.65, fx: 'twice', tip: 'hits twice' },
-  jolt:       { name: 'JOLT',        color: '#ffeaa7', power: 0.8,  fx: 'stun', tip: 'may stun' },
-  zap:        { name: 'ZAP',         color: '#fdcb6e', power: 1.2,  tip: 'attack' },
-  doubledash: { name: 'DOUBLE DASH', color: '#ff7675', power: 0.7,  fx: 'twice', tip: 'hits twice' },
-  spook:      { name: 'SPOOK',       color: '#a29bfe', power: 0.7,  fx: 'weaken', tip: 'lowers attack' },
-  shadowbite: { name: 'SHADOW BITE', color: '#6c5ce7', power: 1.25, tip: 'big bite' },
-  harden:     { name: 'HARDEN',      color: '#b2bec3', fx: 'guard', tip: 'halve next hits' },
-  boulder:    { name: 'BOULDER',     color: '#b2bec3', power: 1.35, tip: 'big hit' },
-  leech:      { name: 'LEECH',       color: '#7dba5e', power: 0.8,  fx: 'leech', tip: 'steals HP' },
-  bubble:     { name: 'BUBBLE',      color: '#74b9ff', power: 0.9,  fx: 'stun', tip: 'may stun' },
-  voidpulse:  { name: 'VOID PULSE',  color: '#c77dff', power: 1.3,  fx: 'weaken', tip: 'dark blast' },
-  emberspit:  { name: 'EMBER SPIT',  color: '#e17055', power: 1.1,  tip: 'attack' },
+  // KICHU: claws, rocks and the whirlwind it arrived in
+  quickclaw:   { name: 'QUICK CLAW',   color: '#2b6cb8', look: 'claw',    cost: 0, power: 1.05, tip: 'Fast claw. Earns a star.' },
+  rockthrow:   { name: 'ROCK THROW',   color: '#75543a', look: 'rock',    cost: 2, power: 1.9,  breaks: true, tip: 'Big hit. Smashes shields.' },
+  dustdevil:   { name: 'DUST DEVIL',   color: '#a2560f', look: 'twister', cost: 2, power: 1.1,  fx: 'stun', tip: 'Spins it dizzy. It skips a turn.' },
+  // CHU: a sherbet mouse is SOUR
+  fizzpop:     { name: 'FIZZ POP',     color: '#b3e01c', look: 'glob',    light: true, cost: 0, power: 1.05, tip: 'Fizzy shot. Earns a star.' },
+  sourbomb:    { name: 'SOUR BOMB',    color: '#4a7a08', look: 'bomb',    cost: 2, power: 0.95, hits: 2, tip: 'BOOM! And then BOOM again!' },
+  brainfreeze: { name: 'BRAIN FREEZE', color: '#0c6f9c', look: 'ice',     cost: 2, power: 1.2,  fx: 'stun', tip: 'So cold that it skips a turn.' },
+  // ELECTRIC GLIDER: red wings and lightning
+  wingslap:    { name: 'WING SLAP',    color: '#b7281c', look: 'wing',    cost: 0, power: 1.05, tip: 'Quick slap. Earns a star.' },
+  stunbolt:    { name: 'STUN BOLT',    color: '#ffc91f', look: 'bolt',    light: true, cost: 2, power: 1.3, fx: 'stun', tip: 'ZAP! It skips a turn.' },
+  thunderdive: { name: 'THUNDER DIVE', color: '#1d53c4', look: 'dive',    cost: 3, power: 2.7,  tip: 'Crashes down like lightning.' },
+  // ZIP: spiked fists, too fast to see
+  spikejab:    { name: 'SPIKE JAB',    color: '#4a5a76', look: 'fist',    cost: 0, power: 1.05, tip: 'Fast fist. Earns a star.' },
+  doubledash:  { name: 'DOUBLE DASH',  color: '#c43a0c', look: 'dash',    cost: 2, power: 0.95, hits: 2, tip: 'Two super fast hits.' },
+  spikestorm:  { name: 'SPIKE STORM',  color: '#8c1526', look: 'storm',   cost: 3, power: 0.92, hits: 3, tip: 'THREE hits. Too fast to see!' },
+  // SHADOW MOUSE: strikes from the dark
+  shadowclaw:  { name: 'SHADOW CLAW',  color: '#5a40bf', look: 'claw',    cost: 0, power: 1.05, tip: 'Fast claw. Earns a star.' },
+  sneakattack: { name: 'SNEAK ATTACK', color: '#3c2a82', look: 'bite',    cost: 2, power: 1.6,  fx: 'sneak', tip: 'Extra strong if it is charging or tired.' },
+  blackout:    { name: 'BLACKOUT',     color: '#2d3960', look: 'dark',    cost: 1, power: 0.8,  fx: 'weaken', tip: 'Lights out! It hits softer for 2 turns.' },
+  // CLIF: hard head, harder rocks
+  headbutt:    { name: 'HEADBUTT',     color: '#1766bd', look: 'slam',    cost: 0, power: 1.05, tip: 'Bonk! Earns a star.' },
+  bouldersmash:{ name: 'BOULDER SMASH',color: '#66574a', look: 'boulder', cost: 2, power: 1.9,  breaks: true, tip: 'Huge hit. Smashes shields.' },
+  ironhide:    { name: 'IRON HIDE',    color: '#55647b', look: 'iron',    cost: 1, fx: 'guard', tip: 'Turn to iron. The next attack does 0.' },
+  // MASTER OF PURPLE: space itself
+  darkslam:    { name: 'DARK SLAM',    color: '#6b38c4', look: 'slam',    cost: 0, power: 1.05, tip: 'Heavy hit. Earns a star.' },
+  blackhole:   { name: 'BLACK HOLE',   color: '#2c1c66', look: 'hole',    cost: 2, power: 1.2,  fx: 'stun', tip: 'It gets stuck and skips a turn.' },
+  voidpulse:   { name: 'VOID PULSE',   color: '#8a2be2', look: 'orb',     cost: 3, power: 2.4,  fx: 'weaken', tip: 'Giant blast. It hits softer after.' },
+  // BICHU: comets, ghosts and falling stars
+  cometclaw:   { name: 'COMET CLAW',   color: '#1c6ed2', look: 'claw',    cost: 0, power: 1.05, tip: 'Bright claw. Earns a star.' },
+  ghoststep:   { name: 'GHOST STEP',   color: '#48668f', look: 'ghost',   cost: 1, fx: 'dodge', tip: 'It swings at a ghost. Its next attack misses.' },
+  meteor:      { name: 'METEOR',       color: '#c4351a', look: 'meteor',  cost: 3, power: 2.6,  breaks: true, tip: 'A burning rock falls from the sky!' },
+
+  // ---- wild critters share these ----
+  sourspit:    { name: 'SOUR SPIT',    color: '#b3e01c', look: 'glob',    light: true, cost: 0, power: 1.0, tip: 'Quick hit. Earns a star.' },
+  thornjab:    { name: 'THORN JAB',    color: '#2c7a45', look: 'thorn',   cost: 0, power: 1.0,  tip: 'Quick hit. Earns a star.' },
+  stonefist:   { name: 'STONE FIST',   color: '#5f6b7a', look: 'fist',    cost: 0, power: 1.0,  tip: 'Quick hit. Earns a star.' },
+  waterjet:    { name: 'WATER JET',    color: '#1a68cc', look: 'jet',     cost: 0, power: 1.0,  tip: 'Quick hit. Earns a star.' },
+  staticzap:   { name: 'STATIC ZAP',   color: '#ffc91f', look: 'bolt',    light: true, cost: 0, power: 1.0, tip: 'Quick hit. Earns a star.' },
+  fastswipe:   { name: 'FAST SWIPE',   color: '#b8480f', look: 'claw',    cost: 0, power: 1.0,  tip: 'Quick hit. Earns a star.' },
+  darkswipe:   { name: 'DARK SWIPE',   color: '#5a40bf', look: 'claw',    cost: 0, power: 1.0,  tip: 'Quick hit. Earns a star.' },
+  bonetoss:    { name: 'BONE TOSS',    color: '#6b6558', look: 'bone',    cost: 0, power: 1.0,  tip: 'Quick hit. Earns a star.' },
+  hotpunch:    { name: 'HOT PUNCH',    color: '#c4351a', look: 'fist',    cost: 0, power: 1.0,  tip: 'Quick hit. Earns a star.' },
+  glowclaw:    { name: 'GLOW CLAW',    color: '#1c6ed2', look: 'claw',    cost: 0, power: 1.0,  tip: 'Quick hit. Earns a star.' },
+  onetwo:      { name: 'ONE-TWO',      color: '#c43a0c', look: 'dash',    cost: 2, power: 0.95, hits: 2, tip: 'Two fast hits.' },
+  leech:       { name: 'LEECH',        color: '#1f6b3c', look: 'leech',   cost: 2, power: 1.15, fx: 'leech', tip: 'Hits, and heals you.' },
+  needles:     { name: 'NEEDLE STORM', color: '#1f6b3c', look: 'thorn',   cost: 2, power: 0.95, hits: 2, tip: 'Two waves of needles.' },
+  stoneskin:   { name: 'STONE SKIN',   color: '#55647b', look: 'iron',    cost: 1, fx: 'guard', tip: 'Turn to stone. The next attack does 0.' },
+  rockslide:   { name: 'ROCK SLIDE',   color: '#66574a', look: 'boulder', cost: 2, power: 1.9,  breaks: true, tip: 'Big hit. Smashes shields.' },
+  bubbletrap:  { name: 'BUBBLE TRAP',  color: '#0c6f9c', look: 'bubble',  cost: 2, power: 1.2,  fx: 'stun', tip: 'Stuck in a bubble! It skips a turn.' },
+  jolt:        { name: 'JOLT',         color: '#1d53c4', look: 'bolt',    cost: 2, power: 1.5,  fx: 'stun', tip: 'ZAP! It skips a turn.' },
+  spook:       { name: 'SPOOK',        color: '#48668f', look: 'spook',   cost: 1, power: 0.8,  fx: 'weaken', tip: 'BOO! It hits softer for 2 turns.' },
+  shadowbite:  { name: 'SHADOW BITE',  color: '#3c2a82', look: 'bite',    cost: 2, power: 1.6,  fx: 'sneak', tip: 'Extra strong if it is charging or tired.' },
+  fireball:    { name: 'FIREBALL',     color: '#a82410', look: 'fire',    cost: 2, power: 1.3,  fx: 'burn', tip: 'Hot hit. Burns for 2 turns.' },
+  smokescreen: { name: 'SMOKE SCREEN', color: '#4a4f5c', look: 'dark',    cost: 1, power: 0.8,  fx: 'weaken', tip: 'It hits softer for 2 turns.' },
+  hornrush:    { name: 'HORN RUSH',    color: '#7c1c12', look: 'slam',    cost: 3, power: 2.5,  tip: 'Full speed, horns first!' },
+  sandblast:   { name: 'SAND BLAST',   color: '#8d6420', look: 'dark',    cost: 1, power: 0.8,  fx: 'weaken', tip: 'Sand in its eyes! It hits softer for 2 turns.' },
+  mirage:      { name: 'MIRAGE',       color: '#48668f', look: 'ghost',   cost: 1, fx: 'dodge', tip: 'Now you see me... Its next attack misses.' },
 };
 
 // ============================================================
 // SPECIES
-// Blurs (~20%): rare, hand-drawn art, Fruits-of-the-Spirit moves.
+// Blurs (~20%): rare, hand-drawn art. Each one carries a Fruit of the Spirit.
 // Commons (~80%): biome critters with generated pixel sprites.
 // rarity: common | uncommon | rare | legendary
 // ============================================================
@@ -38,83 +92,83 @@ const SPECIES = {
   kichu: {
     name: 'KICHU', cls: 'Spirit', rarity: 'rare', blur: true, art: 'kichu',
     color: '#00cec9', hp: 26, atk: 7, focusY: 0.30,
-    skills: ['joy', 'rockthrow', 'patience'],
+    skills: ['quickclaw', 'rockthrow', 'dustdevil'],
     desc: 'Starter Blur. Throws rocks with great joy.',
   },
   chu: {
-    name: 'CHU', cls: 'Sweet', rarity: 'rare', blur: true, art: 'chu',
-    color: '#ff9ff3', hp: 22, atk: 5, focusY: 0.35,
-    skills: ['joy', 'sugarrush', 'peace'],
-    desc: 'Sherbet Mouse Blur. Sweet, colorful, full of surprises.',
+    name: 'CHU', cls: 'Sour', rarity: 'rare', blur: true, art: 'chu',
+    color: '#8fce14', hp: 22, atk: 5, focusY: 0.35,
+    skills: ['fizzpop', 'sourbomb', 'brainfreeze'],
+    desc: 'Sherbet Mouse Blur. Sour, fizzy and full of surprises.',
   },
   glider: {
     name: 'ELECTRIC GLIDER', cls: 'Spark', rarity: 'rare', blur: true, art: 'glider',
     color: '#fdcb6e', hp: 24, atk: 6, focusY: 0.30,
-    skills: ['joy', 'zap', 'jolt'],
+    skills: ['wingslap', 'stunbolt', 'thunderdive'],
     desc: 'Crackles with electricity. The air sparks when it arrives.',
   },
   zip: {
     name: 'ZIP', cls: 'Swift', rarity: 'rare', blur: true, art: 'zip',
     color: '#ff7675', hp: 20, atk: 8, focusY: 0.35,
-    skills: ['joy', 'doubledash', 'peace'],
+    skills: ['spikejab', 'doubledash', 'spikestorm'],
     desc: 'Blink and you missed it. The fastest Blur there is.',
   },
   shadowmouse: {
     name: 'SHADOW MOUSE', cls: 'Shadow', rarity: 'rare', blur: true, art: 'shadowmouse',
     color: '#a29bfe', hp: 26, atk: 6, focusY: 0.40,
-    skills: ['joy', 'shadowbite', 'spook'],
+    skills: ['shadowclaw', 'sneakattack', 'blackout'],
     desc: 'Lives in the dark, moves through shadows.',
   },
   clif: {
     name: 'CLIF', cls: 'Rock', rarity: 'rare', blur: true, art: 'clif',
     color: '#0984e3', hp: 30, atk: 7, focusY: 0.35,
-    skills: ['joy', 'boulder', 'harden'],
+    skills: ['headbutt', 'bouldersmash', 'ironhide'],
     desc: 'Born from the cliffside. Hard as stone, steady as the earth.',
   },
   purple: {
     name: 'MASTER OF PURPLE', cls: 'Shadow', rarity: 'legendary', blur: true, art: 'purple',
     color: '#c77dff', hp: 38, atk: 9, focusY: 0.35, boss: true,
-    skills: ['joy', 'voidpulse', 'peace'],
+    skills: ['darkslam', 'blackhole', 'voidpulse'],
     desc: 'Mysterious and commanding. Something powerful hides inside.',
   },
 
   // ---- FOREST COMMONS (generated critters) ----
-  pip:      { name: 'PIP',      cls: 'Sweet', rarity: 'common',   color: '#ff9ff3', hp: 14, atk: 4, skills: ['strike', 'sugarrush'], critter: { pal: ['#ffb3dd', '#e07aae', '#fff0f8'], seed: 11 } },
-  leaflet:  { name: 'LEAFLET',  cls: 'Leaf',  rarity: 'common',   color: '#7dba5e', hp: 16, atk: 4, skills: ['strike', 'leech'],     critter: { pal: ['#8cc26f', '#5e9c50', '#d6f0c2'], seed: 23 } },
-  pebblit:  { name: 'PEBBLIT',  cls: 'Rock',  rarity: 'common',   color: '#b2bec3', hp: 20, atk: 3, skills: ['strike', 'harden'],    critter: { pal: ['#aab1b7', '#7d848a', '#d5dadd'], seed: 37 } },
-  dewdrop:  { name: 'DEWDROP',  cls: 'Water', rarity: 'common',   color: '#74b9ff', hp: 15, atk: 4, skills: ['strike', 'bubble'],    critter: { pal: ['#86c5ff', '#4a90d9', '#d6ecff'], seed: 53 } },
-  buzzlet:  { name: 'BUZZLET',  cls: 'Spark', rarity: 'common',   color: '#ffeaa7', hp: 13, atk: 5, skills: ['strike', 'jolt'],      critter: { pal: ['#ffe27a', '#d9a82f', '#fff7d6'], seed: 71 } },
-  mossling: { name: 'MOSSLING', cls: 'Leaf',  rarity: 'uncommon', color: '#55a06a', hp: 19, atk: 5, skills: ['strike', 'leech', 'harden'], critter: { pal: ['#67a577', '#3f7a4e', '#b8e0c3'], seed: 89 } },
+  pip:      { name: 'PIP',      cls: 'Sour', rarity: 'common',   color: '#b3e01c', hp: 14, atk: 4, skills: ['sourspit', 'onetwo'], critter: { pal: ['#c4ea2a', '#7fae10', '#6a4bff'], seed: 11 } },
+  leaflet:  { name: 'LEAFLET',  cls: 'Leaf',  rarity: 'common',   color: '#7dba5e', hp: 16, atk: 4, skills: ['thornjab', 'leech'],     critter: { pal: ['#8cc26f', '#5e9c50', '#d6f0c2'], seed: 23 } },
+  pebblit:  { name: 'PEBBLIT',  cls: 'Rock',  rarity: 'common',   color: '#b2bec3', hp: 20, atk: 3, skills: ['stonefist', 'stoneskin'],    critter: { pal: ['#aab1b7', '#7d848a', '#d5dadd'], seed: 37 } },
+  dewdrop:  { name: 'DEWDROP',  cls: 'Water', rarity: 'common',   color: '#74b9ff', hp: 15, atk: 4, skills: ['waterjet', 'bubbletrap'],    critter: { pal: ['#86c5ff', '#4a90d9', '#d6ecff'], seed: 53 } },
+  buzzlet:  { name: 'BUZZLET',  cls: 'Spark', rarity: 'common',   color: '#ffeaa7', hp: 13, atk: 5, skills: ['staticzap', 'jolt'],      critter: { pal: ['#ffe27a', '#d9a82f', '#fff7d6'], seed: 71 } },
+  mossling: { name: 'MOSSLING', cls: 'Leaf',  rarity: 'uncommon', color: '#55a06a', hp: 19, atk: 5, skills: ['thornjab', 'leech', 'stoneskin'], critter: { pal: ['#67a577', '#3f7a4e', '#b8e0c3'], seed: 89 } },
 
   // ---- DUNGEON COMMONS ----
-  boneling:  { name: 'BONELING',  cls: 'Shadow', rarity: 'common',   color: '#e8e4d8', hp: 18, atk: 5, skills: ['strike', 'spook'],      critter: { pal: ['#e8e4d8', '#a8a294', '#ffffff'], seed: 101 } },
-  gloomling: { name: 'GLOOMLING', cls: 'Shadow', rarity: 'common',   color: '#9b8fc4', hp: 16, atk: 5, skills: ['strike', 'shadowbite'], critter: { pal: ['#8d7fb8', '#5d5288', '#c4bae0'], seed: 113 } },
-  batling:   { name: 'BATLING',   cls: 'Swift',  rarity: 'common',   color: '#b78fb4', hp: 14, atk: 6, skills: ['strike', 'doubledash'], critter: { pal: ['#a87ca5', '#6f4c6d', '#d8bcd6'], seed: 131 } },
-  emberling: { name: 'EMBERLING', cls: 'Ember',  rarity: 'uncommon', color: '#e17055', hp: 17, atk: 6, skills: ['strike', 'emberspit', 'jolt'], critter: { pal: ['#ef8a64', '#bb4f2e', '#ffd2a8'], seed: 149 } },
+  boneling:  { name: 'BONELING',  cls: 'Shadow', rarity: 'common',   color: '#e8e4d8', hp: 18, atk: 5, skills: ['bonetoss', 'spook'],      critter: { pal: ['#e8e4d8', '#a8a294', '#ffffff'], seed: 101 } },
+  gloomling: { name: 'GLOOMLING', cls: 'Shadow', rarity: 'common',   color: '#8f78e0', hp: 16, atk: 5, skills: ['darkswipe', 'shadowbite'], critter: { pal: ['#7a62cf', '#48358f', '#bfaeff'], seed: 113 } },
+  batling:   { name: 'BATLING',   cls: 'Swift',  rarity: 'common',   color: '#7d8fd0', hp: 14, atk: 6, skills: ['fastswipe', 'onetwo'], critter: { pal: ['#6d80c4', '#3d4d8a', '#c3d0ff'], seed: 131 } },
+  emberling: { name: 'EMBERLING', cls: 'Ember',  rarity: 'uncommon', color: '#e17055', hp: 17, atk: 6, skills: ['hotpunch', 'fireball', 'smokescreen'], critter: { pal: ['#ef8a64', '#bb4f2e', '#ffd2a8'], seed: 149 } },
 
   // ---- DESERT COMMONS (higher level) ----
-  dustnip:   { name: 'DUSTNIP',   cls: 'Swift', rarity: 'common',   color: '#e0c285', hp: 22, atk: 8,  skills: ['strike', 'doubledash'],       critter: { pal: ['#e6c98f', '#c2a063', '#f3dcab'], seed: 211 } },
-  scarabling:{ name: 'SCARABLING',cls: 'Rock',  rarity: 'common',   color: '#7d8a4a', hp: 30, atk: 7,  skills: ['strike', 'harden'],           critter: { pal: ['#8a9a52', '#5e6a35', '#c0cf86'], seed: 223 } },
-  pricklet:  { name: 'PRICKLET',  cls: 'Leaf',  rarity: 'common',   color: '#5fae4e', hp: 26, atk: 8,  skills: ['strike', 'leech'],            critter: { pal: ['#5fae4e', '#3f7a3a', '#a8e08a'], seed: 241 } },
-  flarewing: { name: 'FLAREWING', cls: 'Ember', rarity: 'uncommon', color: '#e8842c', hp: 28, atk: 10, skills: ['strike', 'emberspit', 'jolt'],critter: { pal: ['#f0954a', '#c25a22', '#ffd09a'], seed: 263 } },
-  miragepup: { name: 'MIRAGEPUP', cls: 'Spirit',rarity: 'uncommon', color: '#9ad0e0', hp: 26, atk: 9,  skills: ['strike', 'spook', 'peace'],   critter: { pal: ['#bfe6f0', '#7ab4c8', '#e6f7fc'], seed: 281 } },
+  dustnip:   { name: 'DUSTNIP',   cls: 'Swift', rarity: 'common',   color: '#e0c285', hp: 22, atk: 8,  skills: ['fastswipe', 'sandblast'],       critter: { pal: ['#e6c98f', '#c2a063', '#f3dcab'], seed: 211 } },
+  scarabling:{ name: 'SCARABLING',cls: 'Rock',  rarity: 'common',   color: '#7d8a4a', hp: 30, atk: 7,  skills: ['stonefist', 'stoneskin'],           critter: { pal: ['#8a9a52', '#5e6a35', '#c0cf86'], seed: 223 } },
+  pricklet:  { name: 'PRICKLET',  cls: 'Leaf',  rarity: 'common',   color: '#5fae4e', hp: 26, atk: 8,  skills: ['thornjab', 'needles'],            critter: { pal: ['#5fae4e', '#3f7a3a', '#a8e08a'], seed: 241 } },
+  flarewing: { name: 'FLAREWING', cls: 'Ember', rarity: 'uncommon', color: '#e8842c', hp: 28, atk: 10, skills: ['hotpunch', 'fireball', 'smokescreen'],critter: { pal: ['#f0954a', '#c25a22', '#ffd09a'], seed: 263 } },
+  miragepup: { name: 'MIRAGEPUP', cls: 'Spirit',rarity: 'uncommon', color: '#9ad0e0', hp: 26, atk: 9,  skills: ['glowclaw', 'spook', 'mirage'],   critter: { pal: ['#bfe6f0', '#7ab4c8', '#e6f7fc'], seed: 281 } },
 
   // ---- DUNGEON BAD GUYS (demon-lite, tougher than commons) ----
   impling: {
-    name: 'IMPLING', cls: 'Shadow', rarity: 'uncommon', color: '#c97ba4',
-    hp: 24, atk: 9, skills: ['strike', 'shadowbite', 'spook'],
-    critter: { pal: ['#8d4a6e', '#5e2c48', '#c97ba4'], seed: 307, deco: { horns: true, glowEyes: '#ff5050' } },
+    name: 'IMPLING', cls: 'Shadow', rarity: 'uncommon', color: '#7a5cff',
+    hp: 24, atk: 9, skills: ['darkswipe', 'shadowbite', 'spook'],
+    critter: { pal: ['#40346e', '#231b45', '#7a5cff'], seed: 307, deco: { horns: true, glowEyes: '#ff5050' } },
     desc: 'A mischievous little dungeon demon. Mostly trouble.',
   },
   hornling: {
     name: 'HORNLING', cls: 'Ember', rarity: 'uncommon', color: '#e0705a',
-    hp: 26, atk: 10, skills: ['strike', 'emberspit', 'jolt'],
+    hp: 26, atk: 10, skills: ['hotpunch', 'fireball', 'hornrush'],
     critter: { pal: ['#a83a2a', '#6e2018', '#e0705a'], seed: 331, deco: { horns: true, glowEyes: '#ffd040' } },
     desc: 'Small horns, big temper. Hates being woken up.',
   },
   gargoylit: {
     name: 'GARGOYLIT', cls: 'Rock', rarity: 'uncommon', color: '#c0c5ca',
-    hp: 30, atk: 9, skills: ['strike', 'boulder', 'harden'],
+    hp: 30, atk: 9, skills: ['stonefist', 'rockslide', 'stoneskin'],
     critter: { pal: ['#8a8f95', '#5d6166', '#c0c5ca'], seed: 353, deco: { horns: true, wings: true, glowEyes: '#ff8040' } },
     desc: 'A stone watcher that woke up grumpy.',
   },
@@ -123,7 +177,7 @@ const SPECIES = {
   bichu: {
     name: 'BICHU', cls: 'Spirit', rarity: 'rare', blur: true, art: 'bichu',
     color: '#9ad0e0', hp: 34, atk: 10, focusY: 0.40,
-    skills: ['joy', 'voidpulse', 'peace'],
+    skills: ['cometclaw', 'ghoststep', 'meteor'],
     desc: 'A mysterious Blur with an otherworldly glow. Found only in the desert.',
   },
 };
@@ -137,7 +191,7 @@ const DESERT_COMMONS = ['dustnip', 'scarabling', 'pricklet', 'flarewing', 'mirag
 const CLASS_STATS = {
   Swift:  { spd: 95, def: 60 }, Spark: { spd: 80, def: 66 }, Ember: { spd: 70, def: 70 },
   Water:  { spd: 64, def: 76 }, Leaf:  { spd: 58, def: 80 }, Rock:  { spd: 44, def: 94 },
-  Shadow: { spd: 78, def: 68 }, Spirit:{ spd: 72, def: 74 }, Sweet: { spd: 70, def: 64 },
+  Shadow: { spd: 78, def: 68 }, Spirit:{ spd: 72, def: 74 }, Sour:  { spd: 70, def: 64 },
 };
 function statBlock(c) {
   const s = SPECIES[c.id];
@@ -156,13 +210,13 @@ function statBlock(c) {
 // ============================================================
 const TYPE_BEATS = {
   Water:  ['Ember', 'Rock'],
-  Ember:  ['Leaf', 'Sweet'],
+  Ember:  ['Leaf', 'Sour'],
   Leaf:   ['Water', 'Rock'],
   Rock:   ['Spark', 'Swift'],
   Spark:  ['Water', 'Swift'],
-  Shadow: ['Spirit', 'Sweet'],
+  Shadow: ['Spirit', 'Sour'],
   Spirit: ['Shadow'],
-  Sweet:  ['Spirit'],
+  Sour:   ['Spirit'],
   Swift:  ['Shadow'],
 };
 function typeEff(attCls, defCls) {
@@ -183,15 +237,15 @@ const HEROES = {
              assist: 'inspire', focusY: 0.16, passive: '+15% XP for your team',
              desc: 'The Creator. This is his world.' },
   foxtrot: { name: 'FOXTROT', art: 'foxtrot', color: '#55efc4', spd: 96, atk: 75, def: 68,
-             assist: 'dance', focusY: 0.22, passive: 'kinder Blurs - easier to befriend',
+             assist: 'dance', focusY: 0.22, passive: 'starts every battle with 1 paw of trust',
              desc: 'Moves like a dance, hits like a surprise.' },
   foxpool: { name: 'FOXPOOL', art: 'foxpool', color: '#ff6b6b', spd: 88, atk: 82, def: 70,
              assist: 'slash', focusY: 0.20, passive: 'your creatures hit +15% harder',
              desc: 'Red and black, totally unstoppable.' },
   joey:    { name: 'FORMAL JOEY', art: 'joey', color: '#7ec8e3', spd: 72, atk: 78, def: 91,
-             assist: 'tactics', focusY: 0.20, passive: 'bigger damage shield (+1)',
+             assist: 'tactics', focusY: 0.20, passive: 'your team takes less damage',
              desc: 'Calculated, tactical, always one step ahead.' },
-  roo:     { name: 'DEADPOOL ROO', art: 'roo', color: '#e84393', spd: 65, atk: 94, def: 80,
+  roo:     { name: 'DEADPOOL ROO', art: 'roo', color: '#e0402c', spd: 65, atk: 94, def: 80,
              assist: 'pouch', focusY: 0.20, passive: 'chance for double-damage crits',
              desc: 'A pouch full of surprises. Hits twice as hard.' },
 };
@@ -201,11 +255,11 @@ function heroCatchBonus()  { return G.hero === 'foxtrot' ? 0.15 : 0; }
 function heroDmgMult()     { return G.hero === 'foxpool' ? 1.15 : 1; }
 function heroCritChance()  { return G.hero === 'roo'     ? 0.22 : 0; }
 const ASSISTS = {
-  inspire: { name: 'INSPIRE',   color: '#ffd700', tip: '+3 team ATK' },
-  dance:   { name: 'FOX TROT',  color: '#55efc4', tip: 'dodge x2' },
-  slash:   { name: 'DUAL SLASH', color: '#ff6b6b', tip: 'hero hits!' },
-  tactics: { name: 'TACTICS',   color: '#7ec8e3', tip: 'enemy ATK -3' },
-  pouch:   { name: 'POUCH DIG', color: '#e84393', tip: 'random item' },
+  inspire: { name: 'INSPIRE',    color: '#ffb03a', tip: '+2 stars and hits 25% harder' },
+  dance:   { name: 'FOX TROT',   color: '#1fb58f', tip: 'dodge the next 2 hits' },
+  slash:   { name: 'DUAL SLASH', color: '#ff5d5d', tip: 'hero jumps in and hits' },
+  tactics: { name: 'TACTICS',    color: '#3b9bd6', tip: 'it hits 30% softer all battle' },
+  pouch:   { name: 'POUCH DIG',  color: '#e0402c', tip: 'free snack + heal' },
 };
 function heroDefShield() {
   return Math.floor(HEROES[G.hero].def / 40) + (G.hero === 'joey' ? 1 : 0);
@@ -219,26 +273,26 @@ const QUESTS = {
   berryrun: {
     name: 'BERRY RUN', giver: 'ELDER ROWAN', counter: 'berries', need: 6,
     desc: 'Pick 6 berries from the bushes around the forest.',
-    rewardText: 'FOXPOOL joins your heroes! +2 BIG BERRY',
+    rewardText: 'FOXPOOL joins your heroes! +2 BIG BERRIES',
     reward: { hero: 'foxpool', items: { bigberry: 2 } },
   },
   farmpests: {
     name: 'FARM PESTS', giver: 'FARMER MAE', counter: 'commonsBeaten', need: 4,
-    desc: 'Drive off 4 wild critters (win battles against commons).',
-    rewardText: '+2 JOY CANDY, +1 IRON BARK',
+    desc: 'Win 4 battles with wild critters. Beating them OR making friends both count!',
+    rewardText: '+2 POWER CANDIES, +1 IRON BARK',
     reward: { items: { joycandy: 2, ironbark: 1 } },
   },
   lightbelow: {
     name: 'LIGHT BELOW', giver: 'SISTER LILY', counter: 'purpleBeaten', need: 1,
     desc: 'Face the Master of Purple beneath the ruins.',
-    rewardText: '+2 STONE CHARM, +1 BLOSSOM HONEY',
-    reward: { items: { charm: 2, honey: 1 } },
+    rewardText: 'DEADPOOL ROO joins your heroes! +2 STONE CHARMS, +1 BLOSSOM HONEY',
+    reward: { hero: 'roo', items: { charm: 2, honey: 1 } },
   },
   // DESERT biome — its one hero is FORMAL JOEY
   desertheat: {
     name: 'DESERT TRIALS', giver: 'NOMAD KAI', counter: 'desertBeaten', need: 5,
     desc: 'Prove yourself: win 5 battles out in the Sunbaked Desert.',
-    rewardText: 'FORMAL JOEY joins your heroes! +2 BIG BERRY',
+    rewardText: 'FORMAL JOEY joins your heroes! +2 BIG BERRIES',
     reward: { hero: 'joey', items: { bigberry: 2 } },
   },
 };
@@ -270,7 +324,7 @@ function questProgress(id) {
 }
 
 const RARITY_COLOR = {
-  common: 0x9aa0a6, uncommon: 0x55efc4, rare: 0x74b9ff, legendary: 0xf0c040, epic: 0xff9ff3,
+  common: 0x9aa0a6, uncommon: 0x55efc4, rare: 0x74b9ff, legendary: 0xf0c040, epic: 0xa55cff,
 };
 const RARITY_LABEL = {
   common: 'COMMON', uncommon: 'UNCOMMON', rare: 'RARE BLUR', legendary: 'LEGENDARY BLUR', epic: 'EPIC',
@@ -280,16 +334,16 @@ const RARITY_LABEL = {
 // ITEMS
 // ============================================================
 const ITEMS = {
-  berry:    { name: 'BERRY',         color: '#ff7675', cat: 'HEALING', fx: 'heal', amount: 15, tip: 'heals 15 HP' },
-  bigberry: { name: 'BIG BERRY',     color: '#e84393', cat: 'HEALING', fx: 'heal', amount: 40, tip: 'heals 40 HP' },
-  honey:    { name: 'BLOSSOM HONEY', color: '#fdcb6e', cat: 'HEALING', fx: 'fullheal', tip: 'fully heals one' },
-  bread:    { name: 'SPIRIT BREAD',  color: '#ffeaa7', cat: 'HEALING', fx: 'revive', tip: 'revives a fainted friend' },
-  charm:    { name: 'STONE CHARM',   color: '#a29bfe', cat: 'BOOSTS',  fx: 'charm', amount: 2, tip: '+2 attack forever' },
-  ironbark: { name: 'IRON BARK',     color: '#b2bec3', cat: 'BOOSTS',  fx: 'defcharm', amount: 1, tip: 'takes 1 less damage forever' },
-  joycandy: { name: 'JOY CANDY',     color: '#ffd700', cat: 'TREATS',  fx: 'xp', amount: 25, tip: 'feeds 25 XP' },
+  berry:    { name: 'BERRY',         color: '#ff7a5c', cat: 'HEALING', fx: 'heal', amount: 15, tip: '+15 health' },
+  bigberry: { name: 'BIG BERRY',     color: '#5fa0ff', cat: 'HEALING', fx: 'heal', amount: 40, tip: '+40 health' },
+  honey:    { name: 'BLOSSOM HONEY', color: '#fdcb6e', cat: 'HEALING', fx: 'fullheal', tip: 'heals one friend all the way' },
+  bread:    { name: 'SPIRIT BREAD',  color: '#ffeaa7', cat: 'HEALING', fx: 'revive', tip: 'wakes up a worn out friend' },
+  charm:    { name: 'STONE CHARM',   color: '#a99bff', cat: 'BOOSTS',  fx: 'charm', amount: 2, tip: '+2 attack forever' },
+  ironbark: { name: 'IRON BARK',     color: '#b2bec3', cat: 'BOOSTS',  fx: 'defcharm', amount: 1, tip: 'hits hurt 1 less, forever' },
+  joycandy: { name: 'POWER CANDY',   color: '#ff9a3c', cat: 'TREATS',  fx: 'xp', amount: 25, tip: '+25 XP' },
   // Farm catalysts — rare, used at Tiller's for big upgrades / ascension
-  starseed: { name: 'STAR SEED',     color: '#c77dff', cat: 'ASCENSION', fx: 'ascend', amount: 1, tip: 'rare catalyst — ascend at the farm' },
-  heartroot:{ name: 'HEART ROOT',    color: '#74b9ff', cat: 'ASCENSION', fx: 'ascend', amount: 1, tip: 'rare catalyst — ascend at the farm' },
+  starseed: { name: 'STAR SEED',     color: '#c77dff', cat: 'ASCENSION', fx: 'ascend', amount: 1, tip: 'helps make a creature LEGENDARY at the ranch' },
+  heartroot:{ name: 'GLOW ROOT',     color: '#74b9ff', cat: 'ASCENSION', fx: 'ascend', amount: 1, tip: 'helps make a creature LEGENDARY at the ranch' },
 };
 
 // ============================================================
@@ -345,6 +399,7 @@ function walkerKey(id) {
 // legendary / epic status. Designed to feel deliberate, not fast.
 // ============================================================
 
+const FARM_MAX = 12;   // beds at the ranch (new friends go here when your team is full)
 const FARM_COST = {
   basic: 4,          // berries for small xp
   power: 9,          // berries + joycandy for +atk
@@ -358,7 +413,7 @@ function getEffectiveRarity(c) {
 
 function boardCreature(idx) {
   if (idx < 0 || idx >= G.team.length) return false;
-  if ((G.farmBoarded || []).length >= 4) return false; // small stable
+  if ((G.farmBoarded || []).length >= FARM_MAX) return false;
   const c = G.team.splice(idx, 1)[0];
   G.farmBoarded = G.farmBoarded || [];
   G.farmBoarded.push(c);
@@ -396,7 +451,7 @@ function farmTrain(c, program) {
     const leveled = gainXp(c, amt);
     msg = `Trained basics. +${amt} XP` + (leveled ? ' — LEVEL UP!' : '') + '.';
   } else if (program === 'power') {
-    if ((G.inv.joycandy || 0) < 1) return 'Power drills need 1 Joy Candy too.';
+    if ((G.inv.joycandy || 0) < 1) return 'Power drills need 1 Power Candy too.';
     G.inv.berry -= cost;
     G.inv.joycandy -= 1;
     c.bonusAtk = (c.bonusAtk || 0) + 1;
@@ -561,7 +616,7 @@ function createFarmEcho(speciesId) {
   if (needCatalyst) {
     if (G.inv.starseed > 0) { usedCat = 'starseed'; hasCat = true; }
     else if (G.inv.heartroot > 0) { usedCat = 'heartroot'; hasCat = true; }
-    if (!hasCat) return { success: false, msg: 'Creating an echo of a Blur requires a Star Seed or Heart Root.' };
+    if (!hasCat) return { success: false, msg: 'Creating an echo of a Blur requires a Star Seed or Glow Root.' };
   }
 
   const berryCost = FARM_COST.echo + (s.blur ? 15 : 0);
@@ -611,20 +666,35 @@ const G = {
   counters: {},      // quest counters (berries, commonsBeaten, purpleBeaten)
   quests: {},        // questId -> { accepted, startAt, done }
   farmBoarded: [],   // creatures currently boarded at Tiller's Farm for training
+  seen: {},          // every kind of creature you have met (Blur Book)
+  picked: {},        // berry bushes: spot -> time it was picked (they grow back)
+  spirit: 0,         // how full the SPIRIT battery is (it stays full between battles)
+  at: null,          // where you were standing when it last saved
 };
 const TEAM_MAX = 6;
+const SPIRIT_FULL = 6, SPIRIT_START = 4;   // the battery: a good press adds 1, a PERFECT adds 2
 
 G.slot = 1;
 const SLOT_COUNT = 3;
 const slotKey = s => 'blurbound-slot-' + s;
+// localStorage can be missing or blocked (private window, embedded page): fall back to memory
+const STORE = (() => {
+  const mem = {};
+  return {
+    get(k) { try { const v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return k in mem ? mem[k] : null; },
+    set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} },
+    del(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} },
+    dump() { const o = {}; for (let s = 1; s <= 3; s++) { const v = this.get(slotKey(s)); if (v) o[slotKey(s)] = v; } return o; },
+  };
+})();
 
 function saveGame() {
   try {
-    localStorage.setItem(slotKey(G.slot), JSON.stringify({
+    STORE.set(slotKey(G.slot), JSON.stringify({
       metKichu: G.metKichu, team: G.team, inv: G.inv,
       befriended: G.befriended, flags: G.flags,
       hero: G.hero, heroes: G.heroes, counters: G.counters, quests: G.quests,
-      farmBoarded: G.farmBoarded || [],
+      farmBoarded: G.farmBoarded || [], seen: G.seen || {}, picked: G.picked || {}, spirit: G.spirit || 0, at: G.at || null,
       savedAt: Date.now(),
     }));
   } catch (e) { /* private mode etc - play without saving */ }
@@ -632,7 +702,7 @@ function saveGame() {
 
 function slotInfo(s) {
   try {
-    const raw = localStorage.getItem(slotKey(s));
+    const raw = STORE.get(slotKey(s));
     if (!raw) return null;
     const d = JSON.parse(raw);
     const team = (d.team || []).map(m => typeof m === 'string' ? { id: m, lvl: 5 } : m);
@@ -644,7 +714,7 @@ function loadSlot(s) {
   G.slot = s;
   G.defeatedThisVisit = {};
   try {
-    const raw = localStorage.getItem(slotKey(s));
+    const raw = STORE.get(slotKey(s));
     const d = raw ? JSON.parse(raw) : {};
     G.metKichu = !!d.metKichu;
     G.befriended = d.befriended || {};
@@ -654,6 +724,10 @@ function loadSlot(s) {
     G.heroes = d.heroes && d.heroes.length ? d.heroes : ['graham', 'foxtrot'];
     G.counters = d.counters || {};
     G.quests = d.quests || {};
+    G.seen = d.seen || {};
+    G.picked = d.picked || {};
+    G.spirit = d.spirit == null ? SPIRIT_START : clampN(d.spirit, 0, SPIRIT_FULL);
+    G.at = d.at || null;
     G.farmBoarded = (d.farmBoarded || []).map(m => typeof m === 'string' ? makeCreature(m, 5) : m);
     // migrate old saves where team was a list of ids
     if (d.team && d.team.length && typeof d.team[0] === 'string') {
@@ -666,11 +740,17 @@ function loadSlot(s) {
     } else {
       G.team = d.team || [];
     }
+    // tidy up: no creature this game does not know, no health above the top
+    const tidy = L => L.filter(c => c && SPECIES[c.id]).map(c => { c.lvl = Math.max(1, c.lvl || 1); c.xp = c.xp || 0; c.hp = clampN(c.hp == null ? 1e9 : c.hp, 0, maxHpFor(c)); return c; });
+    G.team = tidy(G.team); G.farmBoarded = tidy(G.farmBoarded);
+    // older saves: Lily's quest was finished but the promised hero never came
+    if (G.quests.lightbelow && G.quests.lightbelow.done && !G.heroes.includes('roo')) G.heroes.push('roo');
+    Object.keys(G.befriended).forEach(id => { if (SPECIES[id]) G.seen[id] = true; });
   } catch (e) { newGame(s); }
 }
 
 function clearSlot(s) {
-  try { localStorage.removeItem(slotKey(s)); } catch (e) {}
+  STORE.del(slotKey(s));
 }
 
 function newGame(s) {
@@ -686,6 +766,10 @@ function newGame(s) {
   G.counters = {};
   G.quests = {};
   G.farmBoarded = [];
+  G.seen = {};
+  G.picked = {};
+  G.spirit = SPIRIT_START;
+  G.at = null;
   saveGame();
 }
 
@@ -721,409 +805,4 @@ function firstAlive() {
 function addItem(id, count) {
   G.inv[id] = (G.inv[id] || 0) + (count || 1);
   saveGame();
-}
-
-// ============================================================
-// Texture helpers
-// ============================================================
-
-// Round pixelated token from a portrait (UI chips)
-function makeCircleTexture(scene, srcKey, outKey, size, focusY, ringCss) {
-  if (scene.textures.exists(outKey)) return;
-  const src = scene.textures.get(srcKey).getSourceImage();
-  const s = Math.min(src.width, src.height);
-  const sx = (src.width - s) / 2;
-  const sy = Math.max(0, Math.min(src.height - s, src.height * focusY - s / 2));
-  const N = 22;
-  const small = document.createElement('canvas');
-  small.width = N; small.height = N;
-  small.getContext('2d').drawImage(src, sx, sy, s, s, 0, 0, N, N);
-  const tex = scene.textures.createCanvas(outKey, size, size);
-  const ctx = tex.getContext();
-  ctx.imageSmoothingEnabled = false;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.drawImage(small, 0, 0, N, N, 0, 0, size, size);
-  ctx.restore();
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = ringCss;
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, size / 2 - 3, 0, Math.PI * 2);
-  ctx.stroke();
-  tex.refresh();
-  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-}
-
-// Cut-out pixelated walking sprite from a drawing (the Blurs + Graham)
-function makeWalkerSprite(scene, srcKey, outKey, pixH, opts) {
-  if (scene.textures.exists(outKey)) return;
-  opts = opts || {};
-  const src = scene.textures.get(srcKey).getSourceImage();
-  const pw = Math.max(12, Math.round(pixH * src.width / src.height));
-  const ph = pixH;
-  const cv = document.createElement('canvas');
-  cv.width = pw; cv.height = ph;
-  const c2 = cv.getContext('2d');
-  c2.drawImage(src, 0, 0, pw, ph);
-  const img = c2.getImageData(0, 0, pw, ph), d = img.data;
-
-  let br = 0, bg = 0, bb = 0, n = 0;
-  const addB = (x, y) => { const i = (y * pw + x) * 4; br += d[i]; bg += d[i + 1]; bb += d[i + 2]; n++; };
-  for (let x = 0; x < pw; x++) { addB(x, 0); addB(x, ph - 1); }
-  for (let y = 0; y < ph; y++) { addB(0, y); addB(pw - 1, y); }
-  br /= n; bg /= n; bb /= n;
-  const distBg = p => {
-    const i = p * 4;
-    return Math.abs(d[i] - br) + Math.abs(d[i + 1] - bg) + Math.abs(d[i + 2] - bb);
-  };
-
-  const T = opts.tol || 115;
-  const isBg = new Uint8Array(pw * ph);
-  const visited = new Uint8Array(pw * ph);
-  const stack = [];
-  for (let x = 0; x < pw; x++) stack.push(x, x + (ph - 1) * pw);
-  for (let y = 0; y < ph; y++) stack.push(y * pw, y * pw + pw - 1);
-  while (stack.length) {
-    const p = stack.pop();
-    if (visited[p]) continue;
-    visited[p] = 1;
-    if (distBg(p) >= T) continue;
-    isBg[p] = 1;
-    const x = p % pw, y = (p / pw) | 0;
-    if (x > 0) stack.push(p - 1);
-    if (x < pw - 1) stack.push(p + 1);
-    if (y > 0) stack.push(p - pw);
-    if (y < ph - 1) stack.push(p + pw);
-  }
-  if (opts.chromaAll) {
-    for (let p = 0; p < pw * ph; p++) {
-      const i = p * 4;
-      const mx = Math.max(d[i], d[i + 1], d[i + 2]);
-      const mn = Math.min(d[i], d[i + 1], d[i + 2]);
-      if (mn > 175 && mx - mn < 50) isBg[p] = 1;
-    }
-  }
-
-  const comp = new Int32Array(pw * ph).fill(-1);
-  const comps = [];
-  for (let p0 = 0; p0 < pw * ph; p0++) {
-    if (isBg[p0] || comp[p0] >= 0) continue;
-    const cells = [];
-    const st = [p0];
-    comp[p0] = comps.length;
-    while (st.length) {
-      const q = st.pop();
-      cells.push(q);
-      const qx = q % pw, qy = (q / pw) | 0;
-      const tryN = np => { if (!isBg[np] && comp[np] < 0) { comp[np] = comps.length; st.push(np); } };
-      if (qx > 0) tryN(q - 1);
-      if (qx < pw - 1) tryN(q + 1);
-      if (qy > 0) tryN(q - pw);
-      if (qy < ph - 1) tryN(q + pw);
-    }
-    comps.push(cells);
-  }
-  let maxLen = 0;
-  comps.forEach(c => { if (c.length > maxLen) maxLen = c.length; });
-  const keep = comps.map(cells => {
-    if (cells.length < Math.max(8, maxLen * 0.12)) return false;
-    let sx = 0, sy = 0;
-    cells.forEach(q => { sx += q % pw; sy += (q / pw) | 0; });
-    const cx = sx / cells.length / pw, cy = sy / cells.length / ph;
-    return cx > 0.12 && cx < 0.88 && cy > 0.06 && cy < 0.96;
-  });
-  for (let p = 0; p < pw * ph; p++) {
-    if (isBg[p] || (comp[p] >= 0 && !keep[comp[p]])) d[p * 4 + 3] = 0;
-  }
-  c2.putImageData(img, 0, 0);
-
-  const tex = scene.textures.createCanvas(outKey, pw, ph);
-  tex.getContext().drawImage(cv, 0, 0);
-  tex.refresh();
-  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-}
-
-// Generate a cute little symmetric pixel critter (the common creatures).
-// deco options make demon-lite dungeon bad guys: { horns, wings, glowEyes }
-function makeCritterSprite(scene, outKey, pal, seed, deco) {
-  if (scene.textures.exists(outKey)) return;
-  let s = seed || 1;
-  const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
-  const N = 16; // fine-pixel critters
-  const hw = N / 2;
-  const grid = [];
-  for (let y = 0; y < N; y++) {
-    grid[y] = [];
-    for (let x = 0; x < hw; x++) {
-      const dx = (hw - x) / hw, dy = (y - N * 0.55) / (N * 0.5);
-      const dCenter = dx * dx * 1.25 + dy * dy;
-      grid[y][x] = (y > 0 && y < N - 1) && rnd() > dCenter * 0.95;
-    }
-  }
-  // feet
-  grid[N - 2][hw - 2] = true;
-  grid[N - 2][hw - 4 >= 0 ? hw - 4 : 0] = true;
-
-  if (deco && deco.horns) {
-    // little horns sprouting from the top of the head
-    let ytop = 2;
-    for (let y = 0; y < N; y++) { if (grid[y][hw - 1] || grid[y][hw - 2]) { ytop = y; break; } }
-    const hy = Math.max(2, ytop);
-    if (hw - 4 >= 0) grid[hy - 1][hw - 4] = true;
-    if (hw - 5 >= 0 && hy - 2 >= 0) grid[hy - 2][hw - 5] = true;
-  }
-  if (deco && deco.wings) {
-    // bat-wing nubs at the sides
-    const ym = Math.round(N * 0.5);
-    let xl = 1;
-    for (let x = 0; x < hw; x++) { if (grid[ym][x]) { xl = x; break; } }
-    if (xl - 1 >= 0) { grid[ym][xl - 1] = true; grid[ym - 1][xl - 1] = true; }
-    if (xl - 2 >= 0) grid[ym - 1][xl - 2] = true;
-  }
-
-  const cvs = document.createElement('canvas');
-  cvs.width = N; cvs.height = N;
-  const ctx = cvs.getContext('2d');
-  const cell = (x, y) => {
-    const gx = x < hw ? x : N - 1 - x;
-    return gx >= 0 && gx < hw && y >= 0 && y < N && grid[y][gx];
-  };
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      if (!cell(x, y)) continue;
-      let c = pal[0];
-      if (y > N * 0.6) c = pal[1];
-      if (rnd() < 0.10) c = pal[2];
-      ctx.fillStyle = c;
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
-  // outline
-  ctx.fillStyle = '#23232b';
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      if (cell(x, y)) continue;
-      if (cell(x + 1, y) || cell(x - 1, y) || cell(x, y + 1) || cell(x, y - 1)) {
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  }
-  // eyes (demons get glowing ones)
-  const eyeY = Math.round(N * 0.32);
-  ctx.fillStyle = (deco && deco.glowEyes) || '#16161c';
-  ctx.fillRect(hw - 3, eyeY, 1, 2);
-  ctx.fillRect(hw + 2, eyeY, 1, 2);
-
-  const tex = scene.textures.createCanvas(outKey, N, N);
-  tex.getContext().drawImage(cvs, 0, 0);
-  tex.refresh();
-  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-}
-
-// Tiny villager sprite (hooded figure) for quest NPCs
-function makeVillagerSprite(scene, outKey, robeHex) {
-  if (scene.textures.exists(outKey)) return;
-  const N = 16, W2 = 12;
-  const tex = scene.textures.createCanvas(outKey, W2, N);
-  const ctx = tex.getContext();
-  const robe = robeHex, robeDark = '#00000033';
-  // hood + robe silhouette
-  ctx.fillStyle = robe;
-  ctx.fillRect(3, 1, 6, 4);    // hood
-  ctx.fillRect(2, 5, 8, 9);    // robe
-  ctx.fillRect(1, 8, 10, 4);   // arms
-  // face
-  ctx.fillStyle = '#e8b88a';
-  ctx.fillRect(4, 3, 4, 3);
-  ctx.fillStyle = '#3a2a1a';
-  ctx.fillRect(5, 4, 1, 1); ctx.fillRect(7, 4, 1, 1);
-  // shading + outline-ish base
-  ctx.fillStyle = robeDark;
-  ctx.fillRect(2, 12, 8, 2);
-  ctx.fillStyle = '#3a2a1a';
-  ctx.fillRect(3, 14, 2, 1); ctx.fillRect(7, 14, 2, 1); // feet
-  tex.refresh();
-  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-}
-
-// Overlay menu hotkeys shared by the overworld scenes
-function addOverlayKeys(scene, from) {
-  const open = key => {
-    if (scene.battleStarting || scene.inDialog) return;
-    scene.scene.launch(key, { from });
-    scene.scene.pause();
-  };
-  scene.input.keyboard.on('keydown-I', () => open('Inventory'));
-  scene.input.keyboard.on('keydown-T', () => open('Team'));
-  scene.input.keyboard.on('keydown-H', () => open('Heroes'));
-  scene.input.keyboard.on('keydown-Q', () => open('Quests'));
-}
-
-// Place a physics-enabled walker sprite scaled to a display height
-function spawnWalker(scene, x, y, key, displayH) {
-  const w = scene.physics.add.image(x, y, key);
-  const s = displayH / w.height;
-  w.setScale(s);
-  w._baseSx = s;
-  w._baseSy = s;
-  w.body.setSize(w.width * 0.7, w.height * 0.55);
-  w.body.setOffset(w.width * 0.15, w.height * 0.42);
-  return w;
-}
-
-// Update shadow size/alpha to feel more "alive" while the character moves
-function updateWalkerShadow(shadow, moving, speed) {
-  if (!shadow) return;
-  speed = speed || 0;
-  const m = moving ? 1 : 0;
-  const extraW = Math.min(10, speed * 0.018);
-  shadow.setScale(1 + extraW * 0.035, 1 - m * 0.12);
-  shadow.setAlpha(moving ? 0.18 : 0.26);
-}
-
-// ============================================================
-// Shared UI helpers
-// ============================================================
-const FONT = "'Courier New', monospace";
-function uiText(scene, x, y, msg, size, color) {
-  return scene.add.text(x, y, msg, {
-    fontSize: size + 'px', fontFamily: FONT, color: color || '#ffffff',
-    stroke: '#000000', strokeThickness: 3,
-  });
-}
-
-function makeNameTag(scene, name, color) {
-  return scene.add.text(0, 0, name, {
-    fontSize: '10px', fontFamily: FONT, fontStyle: 'bold', color: color,
-    stroke: '#000000', strokeThickness: 3,
-  }).setOrigin(0.5, 1).setDepth(25);
-}
-
-function walkAnim(sprite, moving, t, vx) {
-  vx = vx || 0;
-  if (moving) {
-    if (sprite._baseSx == null) { sprite._baseSx = sprite.scaleX || 1; sprite._baseSy = sprite.scaleY || 1; }
-    // classic tiny body wiggle + forward lean when running sideways
-    const wobble = Math.sin(t / 80) * 0.045;
-    const lean = Math.max(-0.08, Math.min(0.08, vx * 0.0009));
-    sprite.rotation = wobble + lean;
-    // lively squash & stretch bob (feels like weight shift / pounce)
-    const bob = Math.sin(t / 75);
-    const sy = 1 + bob * 0.028;
-    const sx = 1 - Math.abs(bob) * 0.018;
-    sprite.setScale(sprite._baseSx * sx, sprite._baseSy * sy);
-  } else {
-    sprite.rotation *= 0.82;
-    // relax to natural scale
-    if (sprite._baseSx != null) sprite.setScale(sprite._baseSx, sprite._baseSy);
-  }
-}
-
-// Build two walk frames from a single sprite.
-// Improved: stronger leg separation, weight shift, and baked-in torso/head bob for much livelier movement.
-function makeWalkFrames(scene, key) {
-  if (!scene.textures.exists(key) || scene.textures.exists(key + '-w1')) return;
-  const src = scene.textures.get(key).getSourceImage();
-  const w = src.width, h = src.height;
-  const legTop = Math.floor(h * 0.70);
-  const lift = Math.max(2, Math.round(h * 0.065));
-  const bobAmt = Math.max(1, Math.round(h * 0.035));
-  const half = Math.floor(w / 2);
-  for (let f = 1; f <= 2; f++) {
-    const cv = document.createElement('canvas');
-    cv.width = w; cv.height = h;
-    const ctx = cv.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(src, 0, 0);
-
-    // clear leg region
-    ctx.clearRect(0, legTop, w, h - legTop);
-
-    // stronger alternating leg lift
-    const lL = f === 1 ? lift : 0, rL = f === 2 ? lift : 0;
-    ctx.drawImage(src, 0, legTop, half, h - legTop, 0, legTop - lL, half, h - legTop);
-    ctx.drawImage(src, half, legTop, w - half, h - legTop, half, legTop - rL, w - half, h - legTop);
-
-    // torso / head bob (upper 68% shifts opposite the stepping leg for weight transfer)
-    const upperH = Math.floor(h * 0.68);
-    const bob = (f === 1 ? -bobAmt : bobAmt);
-    ctx.clearRect(0, 0, w, upperH);
-    ctx.drawImage(src, 0, 0, w, upperH, 0, bob, w, upperH);
-
-    // subtle horizontal weight shift baked into the frame (helps read direction of motion)
-    const shift = f === 1 ? 1 : -1;
-    const tmp = document.createElement('canvas');
-    tmp.width = w; tmp.height = h;
-    const tctx = tmp.getContext('2d');
-    tctx.imageSmoothingEnabled = false;
-    tctx.drawImage(cv, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(tmp, shift, 0);
-
-    const tex = scene.textures.createCanvas(key + '-w' + f, w, h);
-    tex.getContext().drawImage(cv, 0, 0);
-    tex.refresh();
-    tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-  }
-}
-
-// Swap a walker between its idle pose and the two step frames.
-// Now rate-aware: pass a speed (pixels/sec) to make fast movement cycle legs faster.
-function stepWalker(img, baseKey, moving, t, speed) {
-  if (!moving) {
-    const want = baseKey;
-    if (img._twk !== want && img.scene && img.scene.textures && img.scene.textures.exists(want)) {
-      img._twk = want;
-      img.setTexture(want);
-    }
-    return;
-  }
-  speed = speed || 0;
-  // base cycle ~150ms, speeds up a little when running
-  const rate = Math.max(95, 155 - Math.min(65, speed * 0.18));
-  const phase = ((t / rate) | 0) % 2;
-  const want = baseKey + '-w' + (phase + 1);
-  if (img._twk !== want && img.scene && img.scene.textures && img.scene.textures.exists(want)) {
-    img._twk = want;
-    img.setTexture(want);
-  }
-}
-
-// Simple foot dust puff helper (used by player + follower)
-function emitFootDust(scene, x, y, alpha) {
-  if (!scene.textures.exists('dust')) return;
-  const a = (alpha != null) ? alpha : 0.55;
-  const puff = scene.add.image(
-    x + Phaser.Math.Between(-5, 5),
-    y + Phaser.Math.Between(-1, 3),
-    'dust'
-  ).setDepth(4).setAlpha(a);
-  const sc = 1 + Math.random() * 0.6;
-  scene.tweens.add({
-    targets: puff,
-    alpha: 0,
-    y: puff.y - Phaser.Math.Between(6, 11),
-    scale: sc * 1.7,
-    duration: 380 + Math.random() * 90,
-    onComplete: () => { if (puff.active) puff.destroy(); },
-  });
-}
-
-// Team strip: token + level + HP bar, fixed to the screen
-function drawTeamUI(scene) {
-  G.team.forEach((c, i) => {
-    const x = 30 + i * 50;
-    const y = GAME_H - 34;
-    const t = scene.add.image(x, y, 'tok-' + c.id).setDisplaySize(36, 36).setDepth(50).setScrollFactor(0);
-    if (c.hp <= 0) t.setTint(0x444444);
-    scene.add.text(x + 12, y - 22, 'L' + c.lvl, {
-      fontSize: '9px', fontFamily: FONT, color: '#ffffff', stroke: '#000', strokeThickness: 2,
-    }).setDepth(52).setScrollFactor(0);
-    const pct = Math.max(0, c.hp / maxHpFor(c));
-    scene.add.rectangle(x, y + 24, 40, 5, 0x000000).setDepth(50).setScrollFactor(0);
-    scene.add.rectangle(x - 20 + 20 * pct, y + 24, 40 * pct, 5,
-      pct > 0.5 ? 0x55efc4 : (pct > 0.2 ? 0xfdcb6e : 0xff7675)).setDepth(51).setScrollFactor(0);
-  });
 }
