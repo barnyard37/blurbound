@@ -1,20 +1,24 @@
 // ============================================================
 // PICTURES. The drawings are cut out ahead of time and saved as
-// paper stickers in assets/cut/ (big ones for battle, small ones for
-// walking). The little pixel critters are still made by the computer.
+// stickers in assets/cut/ (big ones for battle, small ones for the
+// menus). The little critters and the villagers are built out of cubes
+// (tools/walk) and saved the same way. puppet.js makes them walk.
 // ============================================================
 const ART = {
   url: {},                                   // id -> small picture for the menus
+  mine: {},                                  // id -> true: you dropped in your own drawing for this one
   drawn: ['graham', 'foxtrot', 'foxpool', 'joey', 'roo', 'kichu', 'chu', 'glider', 'zip', 'shadowmouse', 'clif', 'purple', 'bichu'],
-  face: { purple: -1, shadowmouse: 1 },      // most drawings look right; this one looks left
-  tall: { kichu: 52, chu: 44, glider: 52, zip: 54, shadowmouse: 46, clif: 54, purple: 78, bichu: 58 },  // height in the world
+  face: { purple: -1, shadowmouse: 1, goliath: -1, behemoth: -1, leviathan: -1 },      // most drawings look right; these look left
+  tall: { kichu: 52, chu: 44, glider: 52, zip: 54, shadowmouse: 46, clif: 54, purple: 78, bichu: 58, goliath: 200, behemoth: 178, leviathan: 200 },  // height in the world
 };
 const HERO_H = 66;
 const bigKey = id => 'cut-' + id;
 const smallKey = id => 'cut-' + id + '-s';
+const worldKey = id => (SPECIES[id].giant && !ART.mine[id] ? 'cri-' + id : smallKey(id));      // the giants stand in their valley without the white edge
+const cubeFolk = () => Object.keys(SPECIES).filter(id => SPECIES[id].critter && !SPECIES[id].critter.sculpt).concat(Object.keys(FOLK).map(k => 'npc-' + k));      // everybody made out of cubes
 function worldHeight(id, boss) {
   if (HEROES[id]) return HERO_H;
-  return (ART.tall[id] || (SPECIES[id].critter && SPECIES[id].critter.deco ? 44 : 38)) * (boss && !SPECIES[id].boss ? 1.6 : 1);
+  return (ART.tall[id] || (!ART.mine[id] && WALKS[id] && WALKS[id].world) || 42) * (boss && !SPECIES[id].boss && !SPECIES[id].giant ? 1.6 : 1);
 }
 
 // Blow a tiny picture up into chunky pixels and give it a white sticker edge
@@ -50,22 +54,18 @@ function stickerPair(scene, id, src, big, small) {
   ART.url[id] = s.toDataURL();
 }
 
+// a giant (and the place where you fight it) is only made when somebody needs it
+function giantArt(scene, id) {
+  const g = SPECIES[id].giant, s = SPECIES[id].critter; if (!g) return;
+  if (!scene.textures.exists(bigKey(id))) { const C = SCULPT[s.sculpt](); dotsToTexture(scene, 'cri-' + id, { w: C.w, h: C.h, dots: C.out }); stickerPair(scene, id, scene.textures.get('cri-' + id).getSourceImage(), 4, 2); }
+}
+function giantStage(scene, id) { const k = 'stage-' + id; if (!scene.textures.exists(k)) dotsToTexture(scene, k, { w: STAGE_SIZE[0], h: STAGE_SIZE[1], dots: STAGE[id]().out }); return k; }
+
 function makeAllArt(scene) {
-  ART.drawn.forEach(id => { ART.url[id] = 'assets/cut/' + id + '-s.webp'; });
-  Object.keys(SPECIES).forEach(id => {
-    const s = SPECIES[id];
-    if (!s.critter) return;
-    if (scene.textures.exists('art-' + id)) {      // somebody dropped a real drawing in!
-      makeWalkerSprite(scene, 'art-' + id, 'cri-' + id, 420, { tol: 110 });
-      stickerPair(scene, id, scene.textures.get('cri-' + id).getSourceImage(), 1, 0.34);
-    } else {
-      makeCritterSprite(scene, 'cri-' + id, s.critter.pal, s.critter.seed, s.critter.deco);
-      stickerPair(scene, id, scene.textures.get('cri-' + id).getSourceImage(), 18, 7);
-    }
-  });
-  Object.keys(FOLK).forEach(k => {
-    makeVillagerSprite(scene, 'npc-' + k, FOLK[k].robe);
-    stickerPair(scene, 'npc-' + k, scene.textures.get('npc-' + k).getSourceImage(), 18, 8);
+  ART.drawn.concat(cubeFolk()).forEach(id => { ART.url[id] = 'assets/cut/' + id + '-s.webp'; });
+  Object.keys(ART.mine).forEach(id => {              // somebody dropped a real drawing in!
+    makeWalkerSprite(scene, 'art-' + id, 'cri-' + id, 420, { tol: 110 });
+    stickerPair(scene, id, scene.textures.get('cri-' + id).getSourceImage(), 1, 0.34);
   });
   // soft round shadow, warm torch glow, dust, spark...
   const cv = (key, w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); addCanvasTexture(scene, key, c); };
@@ -110,6 +110,18 @@ function makeAllArt(scene) {
   cv('thorn', 60, 26, (c) => { inked(c, new Path2D('M4 13 C18 3 34 7 56 13 C34 19 18 23 4 13 Z'), 6, '#3f9b58'); c.fillStyle = '#a6e3a0'; c.fillRect(16, 10, 22, 3); });
   cv('drop', 40, 48, (c) => { inked(c, new Path2D('M20 4 C28 16 35 23 35 31 A15 15 0 0 1 5 31 C5 23 12 16 20 4 Z'), 6, '#3aa0ff'); c.fillStyle = '#c9e7ff'; c.beginPath(); c.ellipse(14, 31, 3.5, 7, 0.2, 0, 7); c.fill(); });
   cv('bone', 70, 34, (c) => { const p = new Path2D('M16 11 H54 A8 8 0 1 1 63 17 A8 8 0 1 1 54 23 H16 A8 8 0 1 1 7 17 A8 8 0 1 1 16 11 Z'); inked(c, p, 6, '#f1ead8'); });
+  // the giants' own weapons: a sword as long as you are, a spear like a tree, a shield, a wall of water
+  cv('blade', 60, 230, (c) => { inked(c, new Path2D('M30 6 L42 30 L40 172 H20 L18 30 Z'), 9, '#b2c2e0'); c.fillStyle = '#f0f6ff'; c.beginPath(); c.moveTo(30, 10); c.lineTo(21, 31); c.lineTo(22, 170); c.lineTo(30, 170); c.closePath(); c.fill(); inked(c, new Path2D('M6 168 H54 V182 H6 Z'), 8, '#eeb235'); inked(c, new Path2D('M24 182 H36 V212 H24 Z'), 8, '#6b3a12'); const p = new Path2D(); p.arc(30, 217, 8, 0, 7); inked(c, p, 7, '#ffd968'); });
+  cv('spear', 250, 44, (c) => { inked(c, new Path2D('M6 17 H190 V27 H6 Z'), 9, '#8f562c'); c.fillStyle = '#d9a66c'; c.fillRect(8, 18, 180, 3); inked(c, new Path2D('M186 6 L244 22 L186 38 L194 22 Z'), 9, '#b2c2e0'); c.fillStyle = '#f0f6ff'; c.beginPath(); c.moveTo(190, 9); c.lineTo(240, 22); c.lineTo(196, 22); c.closePath(); c.fill(); inked(c, new Path2D('M172 13 H186 V31 H172 Z'), 7, '#eeb235'); });
+  cv('aegis', 110, 110, (c) => { const o = (r, w, f) => { const p = new Path2D(); p.arc(55, 55, r, 0, 7); inked(c, p, w, f); }; o(48, 10, '#eeb235'); o(41, 4, '#7c92bd'); o(38, 0.1, '#b2c2e0'); o(25, 5, '#2f62d6'); o(18, 0.1, '#5f92f5'); c.fillStyle = '#fff6c8'; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; c.beginPath(); c.arc(55 + Math.cos(a) * 45, 55 + Math.sin(a) * 45, 2.6, 0, 7); c.fill(); } o(11, 5, '#ffd968'); c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.ellipse(38, 34, 13, 7, -0.7, 0, 7); c.fill(); });
+  cv('tide', 430, 236, (c) => {                                              // it rolls to the left, and its back runs out flat behind it
+    const body = new Path2D('M424 230 H22 C34 202 46 176 46 144 C46 124 34 114 18 118 C22 80 60 46 108 44 C172 42 226 76 264 126 C300 174 346 214 424 224 Z'); inked(c, body, 11, '#1c82c8');
+    c.save(); c.clip(body); c.fillStyle = '#12559c'; c.beginPath(); c.moveTo(430, 236); c.lineTo(42, 236); c.bezierCurveTo(72, 202, 82, 156, 70, 122); c.bezierCurveTo(140, 126, 220, 170, 372, 236); c.fill();
+    c.strokeStyle = '#47b4ec'; c.lineWidth = 9; c.lineCap = 'round'; [[82, 98, 162, 90, 226, 134], [96, 128, 162, 124, 262, 184], [104, 160, 170, 158, 250, 206], [88, 196, 142, 188, 196, 214], [286, 196, 320, 214, 352, 219]].forEach(q => { c.beginPath(); c.moveTo(q[0], q[1]); c.quadraticCurveTo(q[2], q[3], q[4], q[5]); c.stroke(); }); c.restore();
+    const foam = [[26, 114, 15], [44, 94, 17], [66, 72, 19], [94, 56, 19], [126, 48, 17], [158, 52, 15], [188, 64, 13], [216, 84, 11]], dot = b => { c.beginPath(); c.arc(b[0], b[1], b[2], 0, 7); };
+    c.fillStyle = '#f2fbff'; c.strokeStyle = '#0d1730'; c.lineWidth = 6; foam.forEach(b => { dot(b); c.stroke(); }); foam.forEach(b => { dot(b); c.fill(); });
+    c.fillStyle = '#a8e6ff'; [[32, 118, 6], [52, 98, 7], [78, 76, 8], [108, 60, 7], [142, 56, 6]].forEach(b => { dot(b); c.fill(); });
+  });
   // Clif's hiding place: a boulder (with suspicious eyes)
   cv('boulder', 132, 120, (c) => { c.lineJoin = 'round'; c.beginPath(); [[18, 112], [6, 78], [18, 40], [46, 14], [80, 10], [112, 34], [126, 74], [114, 112]].forEach(([x, y]) => c.lineTo(x, y)); c.closePath(); c.lineWidth = 12; c.strokeStyle = '#fffdf6'; c.stroke(); c.lineWidth = 5; c.strokeStyle = '#3a3340'; c.stroke(); c.fillStyle = '#8f959c'; c.fill(); c.save(); c.clip(); c.fillStyle = '#b4bac0'; c.beginPath(); c.moveTo(20, 42); c.lineTo(46, 14); c.lineTo(82, 10); c.lineTo(96, 30); c.lineTo(52, 48); c.closePath(); c.fill(); c.fillStyle = '#747a82'; c.beginPath(); c.moveTo(126, 74); c.lineTo(114, 116); c.lineTo(60, 116); c.lineTo(92, 78); c.closePath(); c.fill(); c.restore(); c.strokeStyle = '#5b6068'; c.lineWidth = 3; c.beginPath(); c.moveTo(40, 66); c.lineTo(56, 84); c.lineTo(50, 102); c.stroke(); });
 
@@ -237,110 +249,11 @@ function makeWalkerSprite(scene, srcKey, outKey, pixH, opts) {
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
-function makeCritterSprite(scene, outKey, pal, seed, deco) {
-  if (scene.textures.exists(outKey)) return;
-  let s = seed || 1;
-  const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
-  const N = 16; // fine-pixel critters
-  const hw = N / 2;
-  const grid = [];
-  for (let y = 0; y < N; y++) {
-    grid[y] = [];
-    for (let x = 0; x < hw; x++) {
-      const dx = (hw - x) / hw, dy = (y - N * 0.55) / (N * 0.5);
-      const dCenter = dx * dx * 1.25 + dy * dy;
-      grid[y][x] = (y > 0 && y < N - 1) && rnd() > dCenter * 0.95;
-    }
-  }
-  // feet
-  grid[N - 2][hw - 2] = true;
-  grid[N - 2][hw - 4 >= 0 ? hw - 4 : 0] = true;
-
-  if (deco && deco.horns) {
-    // little horns sprouting from the top of the head
-    let ytop = 2;
-    for (let y = 0; y < N; y++) { if (grid[y][hw - 1] || grid[y][hw - 2]) { ytop = y; break; } }
-    const hy = Math.max(2, ytop);
-    if (hw - 4 >= 0) grid[hy - 1][hw - 4] = true;
-    if (hw - 5 >= 0 && hy - 2 >= 0) grid[hy - 2][hw - 5] = true;
-  }
-  if (deco && deco.wings) {
-    // bat-wing nubs at the sides
-    const ym = Math.round(N * 0.5);
-    let xl = 1;
-    for (let x = 0; x < hw; x++) { if (grid[ym][x]) { xl = x; break; } }
-    if (xl - 1 >= 0) { grid[ym][xl - 1] = true; grid[ym - 1][xl - 1] = true; }
-    if (xl - 2 >= 0) grid[ym - 1][xl - 2] = true;
-  }
-
-  const cvs = document.createElement('canvas');
-  cvs.width = N; cvs.height = N;
-  const ctx = cvs.getContext('2d');
-  const cell = (x, y) => {
-    const gx = x < hw ? x : N - 1 - x;
-    return gx >= 0 && gx < hw && y >= 0 && y < N && grid[y][gx];
-  };
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      if (!cell(x, y)) continue;
-      let c = pal[0];
-      if (y > N * 0.6) c = pal[1];
-      if (rnd() < 0.10) c = pal[2];
-      ctx.fillStyle = c;
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
-  // outline
-  ctx.fillStyle = '#23232b';
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      if (cell(x, y)) continue;
-      if (cell(x + 1, y) || cell(x - 1, y) || cell(x, y + 1) || cell(x, y - 1)) {
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  }
-  // eyes (demons get glowing ones)
-  const eyeY = Math.round(N * 0.32);
-  ctx.fillStyle = (deco && deco.glowEyes) || '#16161c';
-  ctx.fillRect(hw - 3, eyeY, 1, 2);
-  ctx.fillRect(hw + 2, eyeY, 1, 2);
-
-  const tex = scene.textures.createCanvas(outKey, N, N);
-  tex.getContext().drawImage(cvs, 0, 0);
-  tex.refresh();
-  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-}
-
-function makeVillagerSprite(scene, outKey, robeHex) {
-  if (scene.textures.exists(outKey)) return;
-  const N = 16, W2 = 12;
-  const tex = scene.textures.createCanvas(outKey, W2, N);
-  const ctx = tex.getContext();
-  const robe = robeHex, robeDark = '#00000033';
-  // hood + robe silhouette
-  ctx.fillStyle = robe;
-  ctx.fillRect(3, 1, 6, 4);    // hood
-  ctx.fillRect(2, 5, 8, 9);    // robe
-  ctx.fillRect(1, 8, 10, 4);   // arms
-  // face
-  ctx.fillStyle = '#e8b88a';
-  ctx.fillRect(4, 3, 4, 3);
-  ctx.fillStyle = '#3a2a1a';
-  ctx.fillRect(5, 4, 1, 1); ctx.fillRect(7, 4, 1, 1);
-  // shading + outline-ish base
-  ctx.fillStyle = robeDark;
-  ctx.fillRect(2, 12, 8, 2);
-  ctx.fillStyle = '#3a2a1a';
-  ctx.fillRect(3, 14, 2, 1); ctx.fillRect(7, 14, 2, 1); // feet
-  tex.refresh();
-  tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-}
-
 // ============================================================
-// REAL STEPPING FEET. Each drawing gets 8 walking pictures made from
-// itself: below the hips, one leg swings forward and lifts while the
-// other pushes back. The bend is zero AT the hip, so nothing tears.
+// STEPPING FEET FOR FLAT PICTURES (giants, drawings you dropped in, or
+// while the real walker is still loading). Each one gets 8 walking
+// pictures made from itself: below the hips, one leg swings forward and
+// lifts while the other pushes back. The bend is zero AT the hip.
 //   hip = how far down the hips are, mid = the gap between the legs,
 //   then the left and right edge of the legs at the hip and at the feet.
 //   (Anything outside those edges, like a sword or a tail, stays still.)
@@ -359,7 +272,7 @@ const LEGS = {
   clif:    { hip: 0.84,  mid: 0.56, top: [0.28, 0.92], feet: [0.25, 1.0] },
   purple:  { hip: 0.85,  mid: 0.48, top: [0.16, 0.86], feet: [0.12, 0.92] },
   bichu:   { hip: 0.86,  mid: 0.54, top: [0.30, 0.76], feet: [0.28, 0.80] },
-  shadowmouse: null,                                    // no feet showing: it glides and hops
+  shadowmouse: null, behemoth: null, leviathan: null,   // no feet to swing: they glide and hop
 };
 const LEGS_GUESS = { hip: 0.82, mid: 0.5, top: [-0.1, 1.1], feet: [-0.1, 1.1], small: 0.4 };   // little critters shuffle
 const STEPS = 8;

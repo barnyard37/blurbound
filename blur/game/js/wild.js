@@ -31,9 +31,9 @@ class Wild {
     this.key = o.key || null; this.boss = !!o.boss; this.rare = !!(s.blur || o.rare); this.wander = !!o.wander;
     this.name = o.name || s.name;
     this.brain = o.brain || BRAIN_OF[s.cls];
-    const p = W.nav.nudge(x, y, WILD_R + 2);
+    const p = o.still ? { x, y } : W.nav.nudge(x, y, WILD_R + 2);
     this.x = p.x; this.y = p.y; this.home = { x: p.x, y: p.y };
-    this.pup = new Puppet(W, smallKey(id), worldHeight(id, this.boss), this.x, this.y, { face: ART.face[id], dir: Math.random() < 0.5 ? -1 : 1 });
+    this.pup = new Puppet(W, worldKey(id), worldHeight(id, this.boss), this.x, this.y, { to: rand(-180, 180) });
     this.vx = 0; this.vy = 0; this.a = rand(0, 6.28); this.hand = Math.random() < 0.5 ? 1 : -1;
     this.st = 'calm'; this.t = rand(0.3, 2); this.fresh = true; this.n = 0;
     this.touch = true;                   // can you bump into it right now?
@@ -89,8 +89,8 @@ class Wild {
     }
     const moved = Math.hypot(q.x - this.x, q.y - this.y);
     this.x = q.x; this.y = q.y; p.x = q.x; p.y = q.y;
-    if (Math.abs(this.vx) > 14) p.look(this.vx); else if (this.watch) p.look(dx);
-    p.animate(dt, moved, this.vx);
+    if (this.stare) p.look(dx, dy); else if (Math.hypot(this.vx, this.vy) > 14) p.look(this.vx, this.vy); else if (this.watch) p.look(dx, dy);
+    p.animate(dt, moved, this.vx, this.vy);
     if (p.stepped && d < 420 && this.W.onScreen(this.x, this.y) && p.speed > 160) this.W.dust(this.x, this.y, 0.6);
     this.showTag(d);
   }
@@ -123,24 +123,24 @@ Wild.SETUP = {
     w.extra = [w.rock, w.eyes]; w.go('rock', 2);
   },
   bichu(w) {   // three of them. Only the real one has a shadow!
-    w.fakes = [0, 1].map(() => { const p = new Puppet(w.W, smallKey('bichu'), worldHeight('bichu'), w.x, w.y, { dir: 1 }); p.shadow.destroy(); p.shadow = { width: 64, height: 32, setPosition() { return this; }, setScale() { return this; }, setVisible() {}, destroy() {} }; return p; });
+    w.fakes = [0, 1].map(() => { const p = new Puppet(w.W, smallKey('bichu'), worldHeight('bichu'), w.x, w.y); p.shadow.destroy(); p.shadow = { width: 64, height: 32, setPosition() { return this; }, setScale() { return this; }, setVisible() {}, destroy() {} }; return p; });
     w.extra = w.fakes; w.slot = Math.floor(rand(0, 3)); w.spin = 0; w.pup.float = 0; w.go('dance', 0);
   },
-  boss(w) { w.pup.look(-1); w.watch = true; },
+  boss(w) { w.pup.look(0, 1); w.watch = true; },
 };
 
 Wild.BRAINS = {
   // ---- SWEET: runs away, gets tired ----
   shy(w, dt, dx, dy, d) {
     if (w.st === 'calm') { w.roam(dt); if (d < 170) { w.go('notice', 0.32); w.W.emote(w.pup, '!', 0.5); w.pup.hop(130); } }
-    else if (w.st === 'notice') { w.halt(dt); w.pup.look(dx); if (w.t <= 0) w.go('flee', 1.5); }
+    else if (w.st === 'notice') { w.halt(dt); w.pup.look(dx, dy); if (w.t <= 0) w.go('flee', 1.5); }
     else if (w.st === 'flee') { if (w.enter) w.a = Math.atan2(-dy, -dx) + rand(-0.4, 0.4); w.a += Math.sin(w.t * 7) * dt * 2.2; w.walk(-dx / d * 0.75 + Math.cos(w.a) * 0.5, -dy / d * 0.75 + Math.sin(w.a) * 0.5, 268, dt); if (w.t <= 0) w.go(d < 420 ? 'tired' : 'calm', 2.4); }
     else { w.puff(dt); if (w.t <= 0) w.go(d < 150 ? 'flee' : 'calm', 1.3); }
   },
   // ---- LEAF: backs away slowly, watching you ----
   backoff(w, dt, dx, dy, d) {
-    if (w.st === 'calm') { w.watch = false; w.roam(dt, 48); if (d < 135) { w.go('back', 2.6); w.W.emote(w.pup, '?', 0.6); } }
-    else { w.walk(-dx, -dy, d < 60 ? 150 : 84, dt); w.watch = true; w.pup.look(dx); if (w.t <= 0 || d > 220) w.go('calm', 1.5); }
+    if (w.st === 'calm') { w.watch = w.stare = false; w.roam(dt, 48); if (d < 135) { w.go('back', 2.6); w.W.emote(w.pup, '?', 0.6); } }
+    else { w.walk(-dx, -dy, d < 60 ? 150 : 84, dt); w.watch = w.stare = true; if (w.t <= 0 || d > 220) w.go('calm', 1.5); }
   },
   // ---- WATER: comes to say hello ----
   curious(w, dt, dx, dy, d) {
@@ -158,21 +158,21 @@ Wild.BRAINS = {
       w.halt(dt); w.pup.asleep = true;
       if (w.t <= 0) { w.t = 1.5; if (d < 420) w.W.emote(w.pup, 'z', 1.3); }
       if (d < 135 && w.W.speed > 262 && !w.W.dashing) { w.go('wake', 0.55); w.pup.asleep = false; w.W.emote(w.pup, '!', 0.6); w.pup.hop(170); Snd.notice(); }
-    } else if (w.st === 'wake') { w.halt(dt); w.pup.look(dx); if (w.t <= 0) w.go('grumpy', 2.8); }
+    } else if (w.st === 'wake') { w.halt(dt); w.pup.look(dx, dy); if (w.t <= 0) w.go('grumpy', 2.8); }
     else if (w.st === 'grumpy') { w.danger = true; w.walk(dx, dy, 178, dt); if (w.t <= 0 || d > 330) w.go('tired', 1.6); }
     else { w.puff(dt); if (w.t <= 0) w.go('sleep', 0.8); }
   },
   // ---- SPARK: aims, then zooms in a straight line ----
   zoomer(w, dt, dx, dy, d) {
     if (w.st === 'calm') { w.roam(dt, 66); if (d < 215) { w.go('aim', 0.62); w.W.emote(w.pup, '!', 0.55); if (d < 260) Snd.notice(); } }
-    else if (w.st === 'aim') { w.halt(dt); w.pup.look(dx); w.pup.sq = Math.sin(w.t * 60) * 0.05 - 0.05; if (w.t > 0.16) { w.zx = dx / d; w.zy = dy / d; } if (w.t <= 0) w.go('zoom', 0.62); }
+    else if (w.st === 'aim') { w.halt(dt); w.pup.look(dx, dy); w.pup.sq = Math.sin(w.t * 60) * 0.05 - 0.05; if (w.t > 0.16) { w.zx = dx / d; w.zy = dy / d; } if (w.t <= 0) w.go('zoom', 0.62); }
     else if (w.st === 'zoom') { w.danger = true; w.vx = w.zx * 455; w.vy = w.zy * 455; if (Math.random() < dt * 30) w.W.spark(w.x, w.y - 16, 0xffd93b); if (w.t <= 0) w.go('tired', 1.7); }
     else { w.puff(dt); if (w.t <= 0) w.go('calm', 0.9); }
   },
   // ---- EMBER: chases you ----
   chaser(w, dt, dx, dy, d) {
     if (w.st === 'calm') { w.roam(dt); if (d < 235) { w.go('notice', 0.42); w.W.emote(w.pup, '!', 0.5); w.pup.hop(150); Snd.notice(); } }
-    else if (w.st === 'notice') { w.halt(dt); w.pup.look(dx); if (w.t <= 0) w.go('chase', 3.1); }
+    else if (w.st === 'notice') { w.halt(dt); w.pup.look(dx, dy); if (w.t <= 0) w.go('chase', 3.1); }
     else if (w.st === 'chase') { w.danger = true; w.walk(dx, dy, 246, dt, 5); if (Math.random() < dt * 8) w.W.spark(w.x, w.y - 10, 0xff8a3c); if (w.t <= 0 || d > 460) w.go('tired', 2.2); }
     else { w.puff(dt); if (w.t <= 0) w.go('calm', 1); }
   },
@@ -209,7 +209,7 @@ Wild.BRAINS = {
   // CHU: a real chase. Runs, puffs, runs again, then is properly tired
   chu(w, dt, dx, dy, d) {
     if (w.st === 'calm') { w.roam(dt); if (d < 205) { w.go('notice', 0.4); w.W.emote(w.pup, '!', 0.5); w.pup.hop(170); Snd.notice(); } }
-    else if (w.st === 'notice') { w.halt(dt); w.pup.look(dx); if (w.t <= 0) { w.n = 0; w.go('flee', 1.25); } }
+    else if (w.st === 'notice') { w.halt(dt); w.pup.look(dx, dy); if (w.t <= 0) { w.n = 0; w.go('flee', 1.25); } }
     else if (w.st === 'flee') { if (w.enter) w.a = rand(-0.9, 0.9); const a = Math.atan2(-dy, -dx) + w.a * Math.sin(w.t * 5); w.walk(Math.cos(a), Math.sin(a), 300, dt); if (w.t <= 0) { w.n++; w.go('tired', w.n >= 3 ? 3.4 : 0.95); } }
     else { w.puff(dt); if (w.t <= 0) { if (w.n >= 3) w.n = 0; w.go(d < 260 ? 'flee' : 'calm', 1.25); } }
   },
@@ -221,8 +221,8 @@ Wild.BRAINS = {
       w.vx = (tx - w.x) * 5; w.vy = (ty - w.y) * 5; w.pup.float += (46 - w.pup.float) * Math.min(1, dt * 3);
       if (Math.random() < dt * 9) w.W.spark(w.x + rand(-14, 14), w.y - 60, 0xffe45c);
       if (w.t <= 0) { w.go('land', 0.45); const p = w.W.nav.nudge(w.x, w.y, WILD_R + 3); w.lx = p.x; w.ly = p.y; }
-    } else if (w.st === 'land') { w.touch = false; w.vx = (w.lx - w.x) * 8; w.vy = (w.ly - w.y) * 8; w.pup.float += (0 - w.pup.float) * Math.min(1, dt * 9); if (w.t <= 0) { w.ghost = false; w.pup.float = 0; w.pup.boing(8); w.W.poof(w.x, w.y, 6); w.go('charge', 3); } }
-    else if (w.st === 'charge') { w.puff(dt); if (Math.random() < dt * 12) w.W.spark(w.x + rand(-20, 20), w.y - rand(5, 50), 0xffe45c); if (w.t <= 0) w.go('fly', 4.2); }
+    } else if (w.st === 'land') { w.touch = false; w.vx = (w.lx - w.x) * 8; w.vy = (w.ly - w.y) * 8; w.pup.float += (0 - w.pup.float) * Math.min(1, dt * 9); if (w.t <= 0) { w.ghost = false; w.pup.float = 0; w.pup.wings = false; w.pup.boing(8); w.W.poof(w.x, w.y, 6); w.go('charge', 3); } }
+    else if (w.st === 'charge') { w.puff(dt); if (Math.random() < dt * 12) w.W.spark(w.x + rand(-20, 20), w.y - rand(5, 50), 0xffe45c); if (w.t <= 0) { w.pup.wings = true; w.go('fly', 4.2); } }
   },
   // ZIP: laps at crazy speed. Nobody can catch that. Then... huff... puff...
   zip(w, dt, dx, dy, d) {
@@ -278,8 +278,8 @@ Wild.BRAINS = {
       let k = 0;
       for (let i = 0; i < 3; i++) if (i !== w.slot) {
         const f = w.fakes[k++], q = at(i), bx = f.x, by = f.y;
-        f.x += (q.x - f.x) * Math.min(1, dt * 6); f.y += (q.y - f.y) * Math.min(1, dt * 6); f.alpha += (0.92 - f.alpha) * Math.min(1, dt * 4); f.look(f.x - bx);
-        f.animate(dt, Math.hypot(f.x - bx, f.y - by), 0);
+        f.x += (q.x - f.x) * Math.min(1, dt * 6); f.y += (q.y - f.y) * Math.min(1, dt * 6); f.alpha += (0.92 - f.alpha) * Math.min(1, dt * 4); f.look(f.x - bx, f.y - by);
+        f.animate(dt, Math.hypot(f.x - bx, f.y - by), 0, 0);
         const hd = Math.hypot(w.W.hero.x - f.x, w.W.hero.y - f.y);
         if (hd < (w.W.dashing ? 44 : 27)) { w.W.poof(f.x, f.y - 24, 12, 0xbfe6f0); w.W.float(f.x, f.y - 62, 'A MIRAGE!', '#dff6ff'); Snd.whoosh(); w.go('shuffle', 0.7); return; }
       }
@@ -287,10 +287,10 @@ Wild.BRAINS = {
   },
   // BOSSES: stand tall and wait for you
   boss(w, dt, dx, dy, d) {
-    w.halt(dt); w.pup.look(dx); w.touch = false;
+    w.halt(dt); w.pup.look(dx, dy); w.touch = false;
     if (Math.random() < dt * 5 && d < 420) w.W.spark(w.x + rand(-26, 26), w.y - rand(0, 70), parseInt(SPECIES[w.id].color.slice(1), 16));
-    if (d < 118 && !w.met) { w.met = true; w.W.bossTalk(w); }
-    if (d > 260) w.met = false;
+    const far = SPECIES[w.id].giant ? 150 : 118; if (d < far && !w.met) { w.met = true; w.W.bossTalk(w); }
+    if (d > far + 142) w.met = false;
   },
 };
 

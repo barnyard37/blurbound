@@ -41,7 +41,7 @@ class Plan {
     const S = 4, K = 4.6, w = Math.ceil(this.tw / S), h = Math.ceil(this.th / S), T = this.tw, m = this.m, wall = new Uint8Array(w * h), at = (i, j) => Math.min(this.th - 1, j * S + 2) * T + Math.min(T - 1, i * S + 2);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) wall[j * w + i] = m[at(i, j)] ? 0 : 1;
     const out = Nav.edt(wall, w, h, 1), near = Nav.edt(out.map(d => (d >= K * K ? 1 : 0)), w, h, 1);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = j * w + i; if (near[o] <= K * K || wall[o] && near[o] > 400) continue; for (let y = j * S; y < Math.min(this.th, j * S + S); y++) for (let x = i * S; x < Math.min(T, i * S + S); x++) { const s = m[y * T + x]; if (s === MAT.rock || s === MAT.dirt) m[y * T + x] = 0; } }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = j * w + i; if (near[o] <= K * K || wall[o] && near[o] > 400) continue; for (let y = j * S; y < Math.min(this.th, j * S + S); y++) for (let x = i * S; x < Math.min(T, i * S + S); x++) { const s = m[y * T + x]; if (s === MAT.rock || s === MAT.dirt || s === MAT.grass && this.D.look.face === 'rock') m[y * T + x] = 0; } }
     // and sweep up the crumbs: bits of wall that stand all alone and are far too small to be a wall
     const seen = new Uint8Array(m.length), big = 1000;
     for (let s = T + 1; s < m.length - T; s++) {
@@ -66,10 +66,11 @@ class Plan {
       const ax = p[i] * PER, ay = p[i + 1] * PER, bx = p[i + 2] * PER, by = p[i + 3] * PER, l2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
       for (let y = Math.max(1, Math.floor(Math.min(ay, by) - R)); y < Math.min(this.th - 1, Math.max(ay, by) + R); y++) for (let x = Math.max(1, Math.floor(Math.min(ax, bx) - R)); x < Math.min(T - 1, Math.max(ax, bx) + R); x++) {
         const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2)), d = Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay));
-        if (d < r * PER * 1.42 && !this.m[y * T + x] && (d < r * PER * 0.58 || d < r * PER * (1 + 0.42 * (dNoise(x / 24, y / 24) * 2 - 1)))) this.m[y * T + x] = st;
+        if (d < r * PER * 1.42 && (this.over ? canWalk(this.m[y * T + x]) : !this.m[y * T + x]) && (d < r * PER * 0.58 || d < r * PER * (1 + 0.42 * (dNoise(x / 24, y / 24) * 2 - 1)))) this.m[y * T + x] = st;
       }
     }
   }
+  path(st, r, ...p) { this.over = true; this.tube(st, r, ...p); this.over = false; }      // a path or a brook, over the floor that is already there
   at(x, y) { const a = (x / DOT) | 0, b = (y / DOT) | 0; return a < 0 || b < 0 || a >= this.tw || b >= this.th ? 0 : this.m[b * this.tw + a]; }
 
   // ---- light: it spreads out from every flame, round corners, but never through a wall ----
@@ -240,6 +241,6 @@ function faceTile(K, kind) {
 }
 const LIGHT = {
   torch: { c: [1, 0.66, 0.34], r: 6.5, k: 0.95 }, bowl: { c: [1, 0.62, 0.28], r: 8, k: 0.5 }, violet: { c: [0.62, 0.42, 1], r: 5, k: 0.52 }, blue: { c: [0.2, 0.62, 1], r: 5, k: 0.75 },
-  day: { c: [1, 0.93, 0.84], r: 8, k: 0.8 }, spring: { c: [0.35, 0.85, 1], r: 6, k: 0.8 }, gold: { c: [1, 0.8, 0.36], r: 5, k: 0.8 }, lamp: { c: [1, 0.76, 0.42], r: 6.5, k: 0.9 },
+  giant: { c: [0.5, 0.7, 1], r: 5, k: 0.85 }, moon: { c: [0.62, 0.86, 1], r: 7, k: 0.55 }, day: { c: [1, 0.93, 0.84], r: 8, k: 0.8 }, spring: { c: [0.35, 0.85, 1], r: 6, k: 0.8 }, gold: { c: [1, 0.8, 0.36], r: 5, k: 0.8 }, lamp: { c: [1, 0.76, 0.42], r: 6.5, k: 0.9 },
 };
 if (typeof module !== 'undefined') module.exports = { Plan };

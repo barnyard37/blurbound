@@ -38,6 +38,41 @@ const greatDoor = (B, P, M, face) => {
   B.px(0, 0, 80, 4, M.m); B.px(0, 0, 80, 1, M.h); B.px(0, 3, 80, 1, M.d); [[32, 38], [45, 38]].forEach(p => { oval(B, p[0] + 1, p[1], 3, 3.4, M.l); oval(B, p[0] + 1, p[1], 1.4, 1.7, P.o); }); if (face) face(B);
 };
 const DART = {
+  // ---- the doors of the giants: a steel arch with fire bowls, and a slab that sinks into the floor ----
+  'd-arch': [96, 72, B => {
+    const P = IRON, G = GOLDY, X = 48, arch = (x, y) => (y < 40 ? ((x - X) / 40) ** 2 + ((y - 40) / 34) ** 2 < 1 : Math.abs(x - X) < 40);
+    for (let y = 2; y < 72; y++) for (let x = 0; x < 96; x++) {                                   // the stone frame
+      const out = y < 40 ? ((x - X) / 48) ** 2 + ((y - 40) / 39) ** 2 < 1 : true; if (!out || arch(x, y)) continue;
+      const a = y < 40 ? Math.atan2(y - 40, x - X) : 0, joint = y < 40 ? Math.abs(((a * 14 / Math.PI) % 1 + 1) % 1 - 0.5) > 0.44 : y % 11 === 6, lit = y < 40 ? (x < X ? 1.14 : 0.94) : (x < 8 && x > 1 ? 1.12 : (x > 88 ? 0.86 : 1));
+      B.px(x, y, 1, 1, joint ? P.d : (dHash(x >> 1, y >> 1) > 0.9 ? P.d : (dHash(x >> 2, y >> 2) > 0.62 ? P.l : P.m)), joint ? 0.8 : lit);
+    }
+    for (let y = 2; y < 72; y++) for (let x = 2; x < 94; x++) if (arch(x, y) && (!arch(x - 2, y) || !arch(x + 2, y) || !arch(x, y - 2))) B.px(x, y, 1, 1, y < 40 && x < X ? G.l : G.m);            // a gold edge
+    for (let y = 8; y < 72; y++) for (let x = 10; x < 86; x++) if (arch(x - 2, y) && arch(x + 2, y) && arch(x, y - 2)) { const t = (y - 8) / 64; B.px(x, y, 1, 1, dHash(x, y) > 0.985 && y < 50 ? '#8fb4ff' : [10 + t * 16, 14 + t * 26, 34 + t * 46]); }   // what is in there?
+    [58, 63, 68].forEach((y, i) => B.px(12 - i * 0, y, 72, 3, ['#2c3a66', '#3a4a7d', '#4d5f96'][i]));   // steps going up into the dark
+    B.px(39, 0, 18, 11, G.m); B.px(39, 0, 18, 2, G.h); B.px(39, 9, 18, 2, G.d); B.px(39, 0, 2, 11, G.l); [[44, 3, 8, 1], [43, 4, 10, 2], [44, 6, 8, 1], [46, 7, 4, 1]].forEach(q => B.px(...q, G.o)); B.px(45, 4, 2, 2, '#ff8f2e'); B.px(49, 4, 2, 2, '#ff8f2e');    // the eyes over the door
+  }, IRON.o],
+  'd-slab': [76, 64, B => {
+    const P = STONE, X = 38, inside = (x, y) => (y < 33 ? ((x - X) / 37.5) ** 2 + ((y - 33) / 31.5) ** 2 < 1 : true);
+    for (let y = 1; y < 64; y++) for (let x = 0; x < 76; x++) if (inside(x, y)) { const n = dNoise(x / 7, y / 7), e = !inside(x - 3, y) || !inside(x, y - 3) ? 1.25 : (!inside(x + 3, y) || x > 72 ? 0.72 : 1); B.px(x, y, 1, 1, dHash(x, y) > 0.94 ? P.d : (n > 0.62 ? P.l : (n < 0.3 ? P.d : P.m)), e); }
+    [[4, 25], [4, 52]].forEach(([x, y]) => { B.px(x, y, 68, 5, IRON.m); B.px(x, y, 68, 1, IRON.h); B.px(x, y + 4, 68, 1, IRON.o); for (let k = 0; k < 7; k++) B.px(x + 3 + k * 10, y + 2, 2, 2, IRON.h); });
+    oval(B, X, 38, 17, 17, IRON.o); oval(B, X, 38, 16, 16, GOLDY.m); oval(B, X, 38, 16, 16, GOLDY.l, 1); oval(B, X, 39, 15.4, 15.2, GOLDY.d); oval(B, X, 38, 13.4, 13.4, '#111b3c'); oval(B, X, 37, 11.6, 11, '#182650');
+  }, IRON.o],
+  // ---- things in the valleys of the giants ----
+  'd-tent': [56, 40, B => { for (let y = 0; y < 38; y++) { const w = 2 + y * 1.42, x = 28 - w / 2; B.px(x, y + 2, w, 1, y % 9 === 8 ? '#1f3f8f' : '#2f62d6'); B.px(x, y + 2, w * 0.36, 1, '#5a8cf2'); B.px(x + w - w * 0.2, y + 2, w * 0.2, 1, '#1d3a86'); } for (let y = 14; y < 38; y++) { const w = (y - 13) * 0.62; B.px(28 - w / 2, y + 2, w, 1, '#141d3c'); } B.px(27, 0, 2, 4, '#c9a26a'); [[2, 37], [52, 37]].forEach(p => B.px(p[0], p[1], 2, 3, '#8a5a30')); }, '#101a3a'],
+  'd-tent2': [56, 40, B => { for (let y = 0; y < 38; y++) { const w = 2 + y * 1.42, x = 28 - w / 2; B.px(x, y + 2, w, 1, y % 9 === 8 ? '#6f3d1c' : '#a8652e'); B.px(x, y + 2, w * 0.36, 1, '#cf8c4a'); B.px(x + w - w * 0.2, y + 2, w * 0.2, 1, '#6a3a1a'); } for (let y = 14; y < 38; y++) { const w = (y - 13) * 0.62; B.px(28 - w / 2, y + 2, w, 1, '#21110a'); } B.px(27, 0, 2, 4, '#c9a26a'); [[2, 37], [52, 37]].forEach(p => B.px(p[0], p[1], 2, 3, '#5a3a20')); }, '#24110a'],
+  'd-spears': [34, 46, B => { [[7, 45, 11, 4], [17, 45, 17, 1], [27, 45, 23, 5]].forEach(([a, b, c, d]) => { B.line(a, b, c, d + 9, 1, '#8a5a30'); for (let k = 0; k < 9; k++) { const w = Math.max(1, 5 - Math.abs(k - 5) * 1.1); B.px(c - w / 2, d + k, w, 1, k < 5 ? '#e4ecf8' : '#aab6cc'); } }); B.px(6, 28, 22, 3, '#6d4526'); B.px(6, 28, 22, 1, '#a87242'); }, '#161d33'],
+  'd-stone': [28, 20, B => { oval(B, 14, 12, 13, 7.6, '#6f7fa6'); oval(B, 12, 9.6, 9, 5, '#95a4c8'); oval(B, 10, 7.4, 5, 2.4, '#c4d0ea'); B.px(18, 13, 7, 4, '#4d5c86'); }, '#1b2340'],
+  'd-tree': [66, 88, B => {
+    for (let j = 0; j < 40; j++) { const w = 9 + (j > 32 ? (j - 32) * 1.1 : 0); B.px(33 - w / 2, 47 + j, w, 1, '#4d3524'); B.px(33 - w / 2, 47 + j, 2, 1, '#7a5636'); B.px(33 + w / 2 - 3, 47 + j, 3, 1, '#2e1f16'); }
+    [[33, 40, 31, 17], [16, 30, 15, 12], [50, 31, 15, 12], [33, 20, 24, 15], [30, 11, 13, 9]].forEach(([x, y, rx, ry], i) => { oval(B, x, y + 2, rx, ry, '#173f38'); oval(B, x, y, rx - 1, ry - 1.5, '#23604a'); oval(B, x - rx * 0.16, y - ry * 0.24, rx * 0.74, ry * 0.62, '#2f7d56'); oval(B, x - rx * 0.26, y - ry * 0.44, rx * 0.44, ry * 0.32, '#4aa06a'); });
+    for (let i = 0; i < 90; i++) { const a = dHash(i, 21) * 6.283, d = Math.sqrt(dHash(i, 44)), x = 33 + Math.cos(a) * d * 27, y = 28 + Math.sin(a) * d * 21; B.px(x, y, 2, 1, i % 3 ? '#1d5241' : '#5cb478'); }
+  }, '#0c241f'],
+  'd-log': [60, 22, B => { B.px(6, 5, 48, 14, '#5a3e28'); B.px(6, 5, 48, 3, '#8a6240'); B.px(6, 16, 48, 3, '#38261a'); [14, 25, 38, 46].forEach((x, i) => B.px(x, 9 + i % 3 * 2, 7, 1, '#38261a')); oval(B, 53, 12, 5, 7.4, '#a87a4e'); oval(B, 53, 12, 3.4, 5.2, '#c99a68'); oval(B, 53, 12, 1.6, 2.6, '#8a6240'); [[12, 3, 12], [28, 3, 9]].forEach(([x, y, w]) => { B.px(x, y, w, 3, '#4b9c46'); B.px(x + 1, y - 1, w - 3, 1, '#7cc466'); }); }, '#1c120b'],
+  'd-lily': [30, 14, B => { oval(B, 10, 8, 9, 4.6, '#2c7d4c'); oval(B, 9, 7.4, 7, 3.2, '#48a862'); B.px(10, 7, 9, 1, '#1d5a38'); oval(B, 22, 9, 7, 3.6, '#26704a'); oval(B, 21.6, 8.6, 5.2, 2.4, '#3f9c5c'); B.px(7, 3, 5, 3, '#e8edff'); B.px(8, 1, 3, 3, '#ffffff'); B.px(8, 4, 3, 1, '#ffd96a'); }, '#0f3324'],
+  'd-crag': [60, 54, B => {
+    const P = { o: '#0e1530', d: '#2a3560', m: '#40508a', l: '#5f73b4', h: '#93a8e0' }, top = x => 6 + Math.abs(x - 26) * 0.95 + dNoise(x / 5, 4) * 13 - (x > 38 ? 11 : 0);
+    for (let x = 1; x < 59; x++) { const t = Math.max(1, Math.round(top(x))); for (let y = t; y < 54; y++) { const n = dNoise(x / 6 + 9, y / 9), k = x < 26 - (y - 6) * 0.1 ? 1 : 0; B.px(x, y, 1, 1, y < t + 2 ? P.h : (k ? (n > 0.6 ? P.l : P.m) : (n > 0.66 ? P.m : P.d)), y > 48 ? 0.72 : 1); } }
+  }, '#0a0f24'],
   'd-pillar': [26, 62, B => pillar(B, STONE), STONE.o], 'd-column': [26, 62, B => pillar(B, SANDY, ['#2458ad', '#f0b93a']), SANDY.o],
   'd-stump': [26, 28, B => { const P = STONE; [P.d, P.l, P.h, P.l, P.d, P.l, P.l, P.m, P.d, P.m, P.m, P.m, P.d, P.d, P.d, P.o].forEach((c, i) => { const y = [6, 4, 3, 3, 5, 6, 4, 2, 1, 1, 3, 6, 8, 9, 8, 9][i]; B.px(5 + i, y, 1, 18 - y, c); B.px(5 + i, y, 1, 1, P.h); }); B.px(4, 18, 18, 3, P.l); B.px(4, 20, 18, 1, P.d); B.px(1, 21, 24, 7, P.m); B.px(1, 21, 24, 1, P.h); B.px(1, 26, 24, 2, P.d); }, STONE.o],
   'd-stump2': [26, 28, B => { const P = SANDY; [P.d, P.l, P.h, P.l, P.d, P.l, P.l, P.m, P.d, P.m, P.m, P.m, P.d, P.d, P.d, P.o].forEach((c, i) => { const y = [9, 8, 9, 6, 3, 1, 1, 2, 4, 6, 5, 3, 3, 4, 4, 6][i]; B.px(5 + i, y, 1, 18 - y, c); B.px(5 + i, y, 1, 1, P.h); }); B.px(5, 13, 16, 3, '#2458ad'); B.px(4, 18, 18, 3, P.l); B.px(4, 20, 18, 1, P.d); B.px(1, 21, 24, 7, P.m); B.px(1, 21, 24, 1, P.h); B.px(1, 26, 24, 2, P.d); }, SANDY.o],
@@ -95,6 +130,7 @@ const DART = {
 const FOOT = {
   'd-pillar': 21, 'd-column': 21, 'd-stump': 21, 'd-stump2': 21, 'd-knight': [44, 22], 'd-lion': [76, 24], 'd-bowl': [56, 26], 'd-lamp': 11, 'd-throne': [84, 34], 'd-violet1': 20, 'd-violet2': 13, 'd-blue1': 20, 'd-blue2': 13, 'd-barrel': 14, 'd-crate': [38, 24], 'd-shelf': [118, 24],
   'd-desk': [88, 26], 'd-scope': 20, 'd-bars': [40, 8], 'd-gold': [66, 18], 'd-cart': [68, 26], 'd-post': 8, 'd-spike': 13, 'd-tooth': 13, 'd-rock': 22, 'd-palm': 11, 'd-altar': [96, 26], 'd-rack': [74, 14], 'd-block': [70, 26], 'd-ladder': [28, 8], 'd-spring': [88, 34],
+  'd-tent': [100, 40], 'd-tent2': [100, 40], 'd-spears': [48, 14], 'd-stone': 22, 'd-tree': 15, 'd-log': [108, 24], 'd-crag': [104, 40],
 };
 function dungeonDots(key) {                   // paint one picture, then put a dark line around it
   const [w0, h0, fn, edge] = DART[key], p = edge ? 1 : 0, w = w0 + p * 2, h = h0 + p * 2, out = new Uint32Array(w * h), B = new Brush(out, -p, -p, w, h);

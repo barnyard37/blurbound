@@ -90,12 +90,58 @@ const LOOKS = {
       for (let k = 0; k < 13; k++) s.later(k * ms * 0.045, () => { const m = s.pic('smoke', A.hx + A.side * A.w * 0.3, A.hy - A.h * rand(0.3, 0.7), 0.15, c).setAlpha(0.95); s.tweens.add({ targets: m, x: B.hx + rand(-0.5, 0.5) * B.w, y: B.hy - B.h * rand(0.1, 0.95), scale: rand(0.9, 1.5) * s.u, duration: ms * 0.4, ease: 'Quad.out' }); s.tweens.add({ targets: m, alpha: 0, duration: 380, delay: ms * 0.85, onComplete: () => m.destroy() }); });
     },
     hit(s, A, B, c) { s.claws(B, 0xffffff, 3, A.side, 0.9); s.puffs(B.cx, B.cy, 5, c); } },
+
+  // ---------- only the giants can do these ----------
+  // a sword as tall as you are: up over his head... and DOWN
+  sword: {
+    go(s, A, B, ms, i, fake) {
+      s.lunge(A, B, ms, i > 0); const m = s.pic('blade', 0, 0).setOrigin(0.5, 0.9).setScale(B.h * 1.25 / 230), o = { r: i % 2 ? -2.5 : 0.7 }, S = -A.side;
+      const hold = () => { m.setPosition(A.p.x - S * A.w * 0.34, A.p.y - A.p.up - A.h * 0.5).setRotation(o.r * S); }; hold();
+      s.tweens.add({ targets: o, r: i % 2 ? -2.8 : 1.05, duration: ms * 0.55, ease: 'Sine.out', onUpdate: hold }); s.tweens.add({ targets: o, r: i % 2 ? 0.2 : -1.95, duration: ms * 0.45 + 90, delay: ms * 0.55, ease: 'Quad.in', onUpdate: hold });
+      s.tweens.add({ targets: m, alpha: 0, duration: 130, delay: ms + 110, onComplete: () => m.destroy() });
+    },
+    hit(s, A, B, c, i) { s.claws(B, 0xb2c2e0, 1, i % 2 ? -A.side : A.side, 1.9); s.rays(B.cx, B.cy, 0xffffff, 9, 1.2); s.sparks(B.cx, B.cy, 10, 0xffe9a8); } },
+  // "the shaft of his spear was like a weaver's beam" (1 Samuel 17:7)
+  spear: { go(s, A, B, ms) { s.throwAt({ key: 'spear', s: 1.25, arc: 0.34, spin: 0.8, turn: -0.42, trail: 0xdfe6f2 }, A, B, ms); }, hit(s, A, B) {
+    const m = s.pic('spear', B.hx - A.side * B.w * 0.1, B.hy - B.h * 0.3, 1.25 * s.u).setFlipX(A.side < 0).setRotation(0.5 * A.side).setDepth(196); s.tweens.add({ targets: m, angle: m.angle + 5, duration: 45, yoyo: true, repeat: 5 }); s.tweens.add({ targets: m, alpha: 0, duration: 260, delay: 520, onComplete: () => m.destroy() });
+    s.boom(B.cx, B.cy, 1.7, 0xffd968); s.rays(B.cx, B.cy, 0xffffff, 13, 1.5); s.bits('rock', B.cx, B.hy - 10, 8, 0.4); s.quake(B, 0xffd968); s.shake(0.015, 300); } },
+  // the big round shield, right on your nose
+  bash: {
+    go(s, A, B, ms) { s.lunge(A, B, ms, false); const m = s.pic('aegis', 0, 0, 0), k = B.h * 0.92 / 110, o = { k: 0.3, f: 0 }, hold = () => m.setPosition(A.p.x + A.side * A.w * (0.2 + o.f), A.p.y - A.p.up - A.h * 0.42).setScale(k * o.k); hold(); s.tweens.add({ targets: o, k: 1, duration: ms * 0.5, ease: 'Back.out', onUpdate: hold }); s.tweens.add({ targets: o, f: 0.24, duration: ms * 0.5, delay: ms * 0.5, ease: 'Quad.in', onUpdate: hold }); s.tweens.add({ targets: m, alpha: 0, duration: 200, delay: ms + 190, onComplete: () => m.destroy() }); },
+    hit(s, A, B) { s.word(B.cx, B.cy + B.h * 0.36, 'BONK!', '#ffd968', 1.3); s.wave(B.cx, B.cy, 0xf0bd5a, 1.4); s.rays(B.cx, B.cy, 0xfff0b0, 10, 1.2); } },
+  // one foot goes up... and the ground runs at you
+  tremor: {
+    go(s, A, B, ms) {
+      s.kill(A); s.to(A.p, { up: A.h * 0.24, rot: A.side * -0.14 }, ms * 0.3, 'Quad.out'); s.to(A.p, { up: 0, rot: 0 }, ms * 0.14, 'Quad.in', { delay: ms * 0.32 }); s.later(ms * 0.46, () => { s.squash(A); s.quake(A, 0xd9c2a0); Snd.look('slam'); });
+      for (let k = 0; k < 6; k++) s.later(ms * (0.5 + k * 0.08), () => { const t = (k + 1) / 7, x = A.hx + (B.hx - A.hx) * t, y = A.hy + (B.hy - A.hy) * t; s.puffs(x, y, 2, 0xe6d9c4); const m = s.pic('rock', x, y + 8, 0.1).setDepth(150); s.tweens.add({ targets: m, scale: (0.7 + t * 0.5) * s.u, y: y - 26 * s.u, duration: 120, ease: 'Back.out', yoyo: true, hold: 60, onComplete: () => m.destroy() }); });
+    },
+    hit(s, A, B) { s.quake(B, 0xffe0a8); s.bits('rock', B.cx, B.hy - 8, 9, 0.5); s.to(B.p, { up: 40 }, 130, 'Quad.out', { yoyo: true }); } },
+  // it jumps. The whole mountain comes down
+  stomp: {
+    go(s, A, B, ms) { s.drop(A, B, ms); s.later(ms * 0.17, () => s.quake(A, 0xd9c2a0)); s.to(B.p, { sx: 1.1, sy: 0.86 }, ms * 0.3, 'Sine.in', { delay: ms * 0.68 }); },
+    hit(s, A, B) { s.to(B.p, { sx: 1.5, sy: 0.4 }, 70, 'Quad.out', { yoyo: true, hold: 160 }); s.boom(B.cx, B.cy, 2.2, 0xffe0a8); s.quake(B, 0xffffff); s.bits('rock', B.cx, B.hy - 20, 13, 0.6); s.puffs(B.cx, B.hy, 9, 0xe6d9c4); s.shake(0.022, 460); [90, 190, 300].forEach(t => s.later(t, () => s.bits('rock', B.cx + rand(-90, 90), 0, 2, 0.5))); } },
+  // "flames stream from its mouth" (Job 41:19)
+  breath: {
+    go(s, A, B, ms) {
+      s.aim(A, ms); const x = A.hx + A.side * A.w * 0.34, y = A.hy - A.h * 0.7, m = s.pic('glow', x, y, 0, 0xff7a1f); s.tweens.add({ targets: m, scale: 1.1 * s.u, duration: ms * 0.55, ease: 'Quad.in' }); s.tweens.add({ targets: m, alpha: 0, duration: 260, delay: ms, onComplete: () => m.destroy() });
+      for (let k = 0; k < 30; k++) s.later(ms * 0.56 + k * 13, () => { const f = s.pic('fire', x, y, 0.3 * s.u).setRotation(rand(-0.4, 0.4) + 1.45 * A.side); s.tweens.add({ targets: f, x: B.hx + rand(-0.5, 0.5) * B.w, y: B.hy - B.h * rand(0.15, 0.85), scale: rand(1, 1.7) * s.u, duration: ms * 0.42, ease: 'Sine.in' }); s.tweens.add({ targets: f, alpha: 0, scale: 0.4, duration: 150, delay: ms * 0.42, onComplete: () => f.destroy() }); });
+    },
+    hit(s, A, B) { B.paint(0xff9a4c, 620); s.boom(B.cx, B.cy, 2, 0xff7a1f); s.boom(B.cx, B.cy, 1.2, 0xffe45c); s.bits('fire', B.cx, B.cy, 8, 0.4); s.puffs(B.cx, B.cy, 7, 0x5a4a44); s.shake(0.014, 320); } },
+  // the whole sea stands up and rolls over your team
+  tide: {
+    go(s, A, B, ms) {
+      s.aim(A, ms); const k = Math.max(s.A * 0.62, B.h * 1.5) / 230, m = s.pic('tide', s.W + 170 * k, s.A + 26, k).setOrigin(A.side > 0 ? 0.62 : 0.38, 1).setFlipX(A.side > 0).setDepth(297), x1 = B.hx + 40 * k, run = s.W + 170 * k - x1;
+      s.tweens.add({ targets: m, x: x1, duration: ms, ease: 'Sine.in' }); s.tweens.add({ targets: m, x: x1 - run * 0.8, alpha: 0, duration: 420, delay: ms, ease: 'Linear', onComplete: () => m.destroy() }); s.tweens.add({ targets: m, scaleY: k * 1.08, duration: 170, yoyo: true, repeat: 5 });
+      for (let q = 0; q < 10; q++) s.later(ms * 0.3 + q * ms * 0.07, () => s.bits('drop', m.x - 110 * k, s.A - 170 * k, 1, 0.4));
+    },
+    hit(s, A, B) { B.paint(0x6fb8f5, 640); s.bits('drop', B.cx, B.cy, 14, 0.6); s.wave(B.cx, B.cy, 0x9fd4ff, 1.7); s.to(B.p, { rot: -0.5 }, 160, 'Quad.out', { yoyo: true, hold: 120 }); s.shake(0.012, 320); } },
 };
 
 // what the wild one uses when it is its turn: its own attacks, of course
-const FOE_LOOK = { double: 'dash', flurry: 'storm', sip: 'leech', bubble: 'bubble', spook: 'spook', bite: 'bite', pulse: 'orb' };
+const FOE_LOOK = { double: 'dash', flurry: 'storm', sip: 'leech', bubble: 'bubble', spook: 'spook', bite: 'bite', pulse: 'orb', bash: 'bash', stomp: 'tremor', wave: 'tide' };
 function foeSkill(id, move) {
   const own = SPECIES[id].skills.map(k => SKILLS[k]).filter(k => k.power);
+  if (SPECIES[id].giant && (move === 'double' || move === 'flurry')) return own[0];      // giants do not do ninja tricks
   if (move === 'big') return own.slice().sort((a, b) => b.power * (b.hits || 1) - a.power * (a.hits || 1))[0];
   return move === 'hit' ? own[0] : null;
 }

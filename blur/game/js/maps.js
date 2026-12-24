@@ -23,7 +23,7 @@ const FOLK = {
     ['lily', 'They call it the MASTER OF PURPLE. It locked itself behind a GREAT DOOR. Light the 3 old FIRE BOWLS and the door will open.'],
     ['lily', 'It is a big place down there! There is a healing spring right by the entrance.'],
     ['lily', 'DEADPOOL ROO has been itching for a fight. Win, and Roo is yours!']],
-    busy: 'The stairs are inside the ruins, south and east. Take 3 friends, and light the 3 fire bowls. Be brave!', done: 'The light shines below once more. Bless you!' },
+    busy: 'The stairs are inside the ruins, south and east. Take 3 friends, and light the 3 fire bowls. Be brave!', done: 'The light shines below once more. Bless you! And that GIANT DOOR by the spring? You never have to open it. But David was small, too...' },
   kai:    { name: 'NOMAD KAI', robe: '#d98a3c', quest: 'desertheat', intro: [
     ['kai', 'You crossed the dunes? Brave. The sun tests everyone.'],
     ['kai', 'Win 5 battles out here and I will know you are ready.'],
@@ -42,9 +42,12 @@ const ringSolid = (n, cx, cy, r0, r1, gap) => n.box(cx - r1, cy - r1, cx + r1, c
 const startOf = id => ({ x: DUN[id].start[0] * SQ, y: DUN[id].start[1] * SQ });
 const bigDungeon = (id, o, more) => ({
   name: DUN[id].title, w: DUN[id].w, h: DUN[id].h, song: id, ground: 'stone', bg: DUN[id].look.far, battle: 'dungeonbg', dark: true, tex: 'pixel' + id, delve: DUN[id], v: 2, start: startOf(id),
-  exits: [{ to: o.out.to, x: (DUN[id].back[0] + DUN[id].back[2]) / 2 * SQ, y: DUN[id].back[1] * SQ }],
+  exits: [{ to: o.out.to, x: (DUN[id].back[0] + DUN[id].back[2]) / 2 * SQ, y: DUN[id].back[1] * SQ }, ...(DUN[id].giant ? [{ to: DUN[id].giant.id, x: DUN[id].giant.x * SQ, y: DUN[id].giant.y * SQ + 20 }] : [])],
+  who: () => [...DUN[id].critters.map(c => c[0]), o.boss && o.boss.id],
   walls(n) { Delve.walls(n, id); }, paint(W) { Delve.paint(W, id); }, setup(W) { Delve.setup(W, id, o); }, ...more,
 });
+// a giant's own place, behind a big door in one of the dungeons
+const giantPlace = (id, home, song, hello) => bigDungeon(id, { out: { to: home, x: DUN[home].giant.x * SQ, y: DUN[home].giant.y * SQ + 70 }, boss: { id, lvl: SPECIES[id].giant.lvl }, finds: ['bigberry', 'bread', 'honey'], saw: 'saw-' + id, hello }, { battle: 'stage-' + id, song });
 const here = id => !!(window.World && World.now && World.now.mapId === id);
 // where am I? (v = which drawing of the map: after a rebuild you start at its front door)
 const placeAt = (map, x, y) => ({ map, x: Math.round(x), y: Math.round(y), v: MAPS[map].v });
@@ -53,7 +56,7 @@ const MAPS = {
   // ------------------------------------------------------------
   church: {
     name: 'The Church', w: 800, h: 600, song: 'church', ground: 'stone', bg: '#130c1e', small: true,
-    start: { x: 400, y: 452 },
+    start: { x: 400, y: 452 }, who: () => ['npc-lily', !G.metKichu && 'kichu'],
     exits: [{ to: 'forest', x: 400, y: 560 }],
     walls(n) {
       n.fill((x, y) => !((x > 116 && x < 684 && y > 244 && y < 500) || (x > 366 && x < 442 && y > 480) || (x > 336 && x < 466 && y > 196 && y < 300)));
@@ -98,6 +101,7 @@ const MAPS = {
   forest: {
     name: 'Blossom Forest', w: FOREST_W, h: FOREST_H, song: 'forest', ground: 'grass', bg: '#2f6b3c', battle: 'forest', wildMax: 9,
     start: { x: 2000, y: 104 }, commons: FOREST_COMMONS, tex: 'pixelforest',
+    who: () => ['npc-rowan', 'npc-mae', 'npc-tiller', ...FOREST_SPAWNS.map(s => s.id).filter(id => !G.befriended[id])],
     exits: [{ to: 'church', x: 2000, y: 40 }, { to: 'dungeon', x: STAIRS.x, y: STAIRS.y }, { to: 'desert', x: 3960, y: 1400 }],
     wildLevel: (x, y) => clampN(Math.round(1.6 + Math.hypot(x - 2000, y - 60) / 560 + rand(-0.8, 0.8)), 2, 8),
     wildOk: (x, y) => !(isPath(x, y) || pondV(x, y) < 1.3 || inRuinsBox(x, y, 20) || Math.abs(y - riverY(x)) < 70 || (Math.abs(x - 2000) < 260 && y < 330) || (x > FARM.x0 && x < FARM.x1 && y > FARM.y0 && y < FARM.y1)),
@@ -157,6 +161,7 @@ const MAPS = {
   desert: {
     name: 'Sunbaked Desert', w: DESERT_W, h: DESERT_H, song: 'desert', ground: 'sand', bg: '#d8b878', battle: 'desertbg', wildMax: 9,
     start: DESERT_ENTRY, commons: DESERT_COMMONS, tex: 'pixeldesert',
+    who: () => ['npc-kai', ...DESERT_SPAWNS.map(s => s.id).filter(id => !G.befriended[id])],
     exits: [{ to: 'forest', x: 40, y: 1300 }, { to: 'temple', x: TEMPLE_DOOR.x, y: TEMPLE_DOOR.y + 40 }, { to: 'cave', x: MESA_CAVE.x, y: MESA_CAVE.y + 10 }],
     wildLevel: (x, y) => clampN(Math.round(7 + Math.hypot(x - 150, y - 1300) / 800 + rand(-0.9, 0.9)), 7, 12),
     wildOk: (x, y) => !(desertTrail(x, y) || desertOasisV(x, y) < 1.5 || inMesa(x, y, 14)),
@@ -196,7 +201,12 @@ const MAPS = {
   cave: bigDungeon('cave', {
     out: { to: 'desert', x: MESA_CAVE.x, y: MESA_CAVE.y + 66 }, finds: ['bigberry', 'honey', 'ironbark'], saw: 'sawCave', hello: 'An old mine, full of blue crystals... and one very big surprise',
   }, { desert: true }),
+  goliath: giantPlace('goliath', 'dungeon', 'boss', 'Somebody VERY big is waiting by the brook. Get ready first!'),
+  behemoth: giantPlace('behemoth', 'temple', 'boss', 'Look at the size of those footprints... Get ready first!'),
+  leviathan: giantPlace('leviathan', 'cave', 'boss', 'Something moves under the black water. Get ready first!'),
 };
+// where is the giant? At its door, or (when the door is open) inside
+const giantAt = id => { const map = Object.keys(DUN).find(k => DUN[k].giant && DUN[k].giant.id === id), g = DUN[map].giant; return G.flags['door-' + id] ? { map: id, x: DUN[id].boss[0] * SQ, y: DUN[id].boss[1] * SQ + 60, vague: true } : { map, x: g.x * SQ, y: g.y * SQ + 26 }; };
 
 // ============================================================
 // WHAT SHOULD I DO NEXT? One clear goal at a time, always with
@@ -219,6 +229,7 @@ const BLUR_HINT = {
 const Goals = {
   now() {
     const q = id => G.quests[id] || {}, at = (map, x, y) => ({ map, x, y });
+    const g = GIANTS.find(here); if (g && !G.flags['beat-' + g]) return { text: 'Face ' + SPECIES[g].name + ', if you dare!', ...giantAt(g) };      // you are in a giant's valley
     if (!G.metKichu) return { text: 'Say hi to the little cat by the altar', ...at('church', 400, 262) };
     if (!q('berryrun').accepted) return { text: 'Visit Elder Rowan in the village', ...at('forest', 1100, 770) };
     if (!q('berryrun').done) {
@@ -234,8 +245,7 @@ const Goals = {
       const want = ['chu', 'clif', 'glider', 'zip', 'shadowmouse'], have = 1 + want.filter(b => G.befriended[b]).length;
       if (have < 3) { const id = want.find(b => !G.befriended[b] && !napping(b)) || want.find(b => !G.befriended[b]); return { text: 'Make friends with a rare Blur', n: have, need: 3, blur: id, ...BLUR_HOME[id] }; }
       if (G.team.length < 3) return { text: 'Make friends! Get a team of 3', n: G.team.length, need: 3, wild: true, ...at('forest', 1900, 1100) };
-      const ready = G.team.filter(c => c.lvl >= 7).length;
-      if (ready < 2) return { text: 'Win battles! Get 2 friends to level 7', n: ready, need: 2, wild: true, ...at('forest', 2600, 2300) };
+      if (teamLevel() < 6) return { text: 'Win battles! Get to TEAM LEVEL 6', n: teamLevel(), need: 6, wild: true, ...at('forest', 2600, 2300) };
       if (!Delve.open('great')) { const b = Delve.nearest(DUN.dungeon.bowls.filter(k => !G.flags[k[0]])); return { text: here('dungeon') ? 'Light the 3 old fire bowls' : 'Light the 3 old fire bowls under the ruins', n: Delve.lit(), need: 3, ...at('dungeon', b[1] * SQ, (b[2] + 0.4) * SQ) }; }
       return { text: 'Face the Master of Purple in the throne room', ...BLUR_HOME.purple };
     }
@@ -248,12 +258,14 @@ const Goals = {
       const T = DUN.temple, left = T.keys.filter(k => !G.flags[k[0]]); if (!left.length) return { text: here('temple') ? 'Open the great gold door' : 'Open the great gold door in the Buried Temple', all: true, ...at('temple', 48 * SQ, 49.6 * SQ) };
       const k = Delve.nearest(left); return { text: here('temple') ? 'Find the 3 gold keys' : 'Find 3 gold keys in the Buried Temple', n: Delve.keys(), need: 3, all: true, ...(k[3] === 'pot' ? at('temple', 86.6 * SQ, 11 * SQ) : at('temple', k[1] * SQ, k[2] * SQ)) };
     }
-    return { text: 'You found every Blur! You are BLURBOUND!', all: true };
+    const big = GIANTS.filter(g => !G.flags['beat-' + g]);   // the story is done. This is just for fun!
+    if (big.length) { const d = SPECIES[big[0]].giant.door, t = teamLevel(); return t < d && !G.flags['door-' + big[0]] ? { text: 'Extra: a giant door opens at TEAM LEVEL ' + d, n: t, need: d, all: true, ...giantAt(big[0]) } : { text: 'Extra: beat the 3 giants behind the big doors', n: GIANTS.length - big.length, need: GIANTS.length, all: true, ...giantAt(big[0]) }; }
+    return { text: 'You found every Blur, and beat every giant! You are BLURBOUND!', all: true };
   },
   // which way to walk from here (through doors, if the goal is on another map)
   heading(mapId, g) {
     if (!g || !g.map) return null;
-    if (g.map === mapId) return { x: g.x, y: g.y };
+    if (g.map === mapId) return { x: g.x, y: g.y, vague: g.vague };
     const seen = { [mapId]: null }, q = [mapId];
     while (q.length) {
       const m = q.shift();

@@ -79,6 +79,13 @@ const SKILLS = {
   hornrush:    { name: 'HORN RUSH',    color: '#7c1c12', look: 'slam',    cost: 3, power: 2.5,  tip: 'Full speed, horns first!' },
   sandblast:   { name: 'SAND BLAST',   color: '#8d6420', look: 'dark',    cost: 1, power: 0.8,  fx: 'weaken', tip: 'Sand in its eyes! It hits softer for 2 turns.' },
   mirage:      { name: 'MIRAGE',       color: '#48668f', look: 'ghost',   cost: 1, fx: 'dodge', tip: 'Now you see me... Its next attack misses.' },
+  // THE GIANTS. Only they can do these
+  swordswing:  { name: 'SWORD SWING',  color: '#7c92bd', look: 'sword',   cost: 0, power: 1.05, tip: 'A blade as long as you are.' },
+  spearthrow:  { name: 'SPEAR THROW',  color: '#cf8f33', look: 'spear',   cost: 2, power: 2,    tip: 'A spear as thick as a tree.' },
+  hornslam:    { name: 'HORN SLAM',    color: '#6a7ba6', look: 'slam',    cost: 0, power: 1.05, tip: 'Two horns, no brakes.' },
+  mountaindrop:{ name: 'MOUNTAIN DROP', color: '#46547c', look: 'stomp',  cost: 2, power: 2,    tip: 'Up goes the mountain. Look out below!' },
+  seabite:     { name: 'SEA BITE',     color: '#1c82c8', look: 'bite',    cost: 0, power: 1.05, tip: 'Rows and rows of teeth.' },
+  firebreath:  { name: 'FIRE BREATH',  color: '#ff7a1f', look: 'breath',  cost: 2, power: 2,    tip: 'Smoke comes out of his nose first.' },
 };
 
 // ============================================================
@@ -180,6 +187,33 @@ const SPECIES = {
     skills: ['cometclaw', 'ghoststep', 'meteor'],
     desc: 'A mysterious Blur with an otherworldly glow. Found only in the desert.',
   },
+
+  // ---- THE GIANTS (you never HAVE to fight them. But the prize...) ----
+  // giant: door = the team level that opens the door, lvl = the giant's own level (the same number:
+  //   same level = about 3 wins in 10 tries, and every level you grow makes it better),
+  //   tough = health, might = how hard it hits (the two knobs for the odds), habits = [calm, furious],
+  //   prize = the piece of armor you win. "eyes": a PERFECT hit that smashes shields knocks him dizzy
+  goliath: {
+    name: 'GOLIATH', cls: 'Rock', rarity: 'legendary', color: '#cf8f33', hp: 40, atk: 10,
+    skills: ['swordswing', 'spearthrow'], critter: { sculpt: 'goliath' },
+    giant: { door: 12, lvl: 12, tough: 7, might: 2.68, prize: 'shield', map: 'goliath', shieldUp: true, eyes: true,
+      habits: [['hit', 'bash', 'charge', 'big', 'double', 'rest'], ['flurry', 'bash', 'charge', 'big', 'double', 'bash', 'hit', 'rest']] },
+    desc: 'Nine feet of bronze and steel. A boy with a sling beat him once.', where: '1 Samuel 17',
+  },
+  behemoth: {
+    name: 'BEHEMOTH', cls: 'Leaf', rarity: 'legendary', color: '#6a7ba6', hp: 52, atk: 11,
+    skills: ['hornslam', 'mountaindrop'], critter: { sculpt: 'behemoth' },
+    giant: { door: 16, lvl: 16, tough: 9, might: 1.99, prize: 'helmet', map: 'behemoth',
+      habits: [['hit', 'stomp', 'graze', 'charge', 'big', 'double', 'rest'], ['flurry', 'graze', 'hit', 'charge', 'big', 'double', 'stomp', 'rest']] },
+    desc: 'Bones like bronze, legs like iron, and a tail like a cedar tree. It eats grass.', where: 'Job 40:15-24',
+  },
+  leviathan: {
+    name: 'LEVIATHAN', cls: 'Water', rarity: 'legendary', color: '#1c82c8', hp: 58, atk: 12,
+    skills: ['seabite', 'firebreath'], critter: { sculpt: 'leviathan' },
+    giant: { door: 20, lvl: 20, tough: 10, might: 1.85, prize: 'sword', map: 'leviathan',
+      habits: [['hit', 'wave', 'bubble', 'charge', 'big', 'bite', 'rest'], ['flurry', 'wave', 'bite', 'charge', 'big', 'wave', 'hit', 'rest']] },
+    desc: 'King of the deep. Rows of shields on his back, and he breathes fire.', where: 'Job 41',
+  },
 };
 
 const FOREST_COMMONS = ['pip', 'leaflet', 'pebblit', 'dewdrop', 'buzzlet', 'mossling'];
@@ -224,9 +258,33 @@ function typeEff(attCls, defCls) {
   if ((TYPE_BEATS[defCls] || []).includes(attCls)) return 0.67;
   return 1;
 }
+// is this friend a good pick against that one? A few words a kid can use: [['good' or 'poor', words], ...]
+function matchWords(x, foe) {
+  const mine = SPECIES[x.id].cls, his = SPECIES[foe.id].cls, hit = typeEff(mine, his), hurt = typeEff(his, mine), w = [];
+  if (x.lvl < foe.lvl - 6) return [['poor', 'Too small yet']];
+  if (hit > 1) w.push(['good', 'Hits hard!']); if (hit < 1) w.push(['poor', 'Weak hits']);
+  if (hurt < 1) w.push(['good', 'Tough here']); if (hurt > 1) w.push(['poor', 'Gets hurt more']);
+  return w;
+}
 function weakAgainst(cls) {
   return Object.keys(TYPE_BEATS).filter(k => TYPE_BEATS[k].includes(cls));
 }
+
+// ============================================================
+// THE ARMOR OF GOD (Ephesians 6). Three giants, three pieces.
+// They always work, in every battle, for the whole team.
+// (The Bible names six pieces. Can you find the other three?)
+// ============================================================
+const ARMOR = {
+  shield: { name: 'SHIELD OF FAITH', icon: 'shield', color: '#2f62d6', from: 'goliath', does: 'The first hit in every battle does nothing', lesson: 'Faith is a shield that puts out every burning arrow.', where: 'Ephesians 6:16' },
+  helmet: { name: 'HELMET OF SALVATION', icon: 'helmet', color: '#7450f0', from: 'behemoth', does: 'Once in every battle, a friend who falls gets back up', lesson: 'God saves you. Wear that like a helmet.', where: 'Ephesians 6:17' },
+  sword: { name: 'SWORD OF THE SPIRIT', icon: 'sword', color: '#ffb300', light: true, from: 'leviathan', does: 'Your whole team hits 20% harder', lesson: "God's word is a sword that never gets dull.", where: 'Hebrews 4:12' },
+};
+const GIANTS = Object.keys(SPECIES).filter(id => SPECIES[id].giant);
+const hasArmor = a => !!G.flags['armor-' + a];
+const myArmor = () => Object.keys(ARMOR).filter(hasArmor);
+// TEAM LEVEL = your three strongest friends, averaged. This is what a giant's door looks at
+const teamLevel = () => Math.floor(G.team.map(c => c.lvl).sort((a, b) => b - a).slice(0, 3).reduce((s, l) => s + l, 0) / 3);
 
 // ============================================================
 // HEROES - the main characters (stats from the Character Guide).
@@ -234,7 +292,7 @@ function weakAgainst(cls) {
 // ============================================================
 const HEROES = {
   graham:  { name: 'GRAHAM', art: 'graham', color: '#ffd700', spd: 90, atk: 90, def: 90,
-             assist: 'inspire', focusY: 0.16, passive: '+15% XP for your team',
+             assist: 'inspire', focusY: 0.16, passive: '+15% XP when your friends win',
              desc: 'The Creator. This is his world.' },
   foxtrot: { name: 'FOXTROT', art: 'foxtrot', color: '#55efc4', spd: 96, atk: 75, def: 68,
              assist: 'dance', focusY: 0.22, passive: 'starts every battle with 1 paw of trust',
@@ -256,9 +314,9 @@ function heroDmgMult()     { return G.hero === 'foxpool' ? 1.15 : 1; }
 function heroCritChance()  { return G.hero === 'roo'     ? 0.22 : 0; }
 const ASSISTS = {
   inspire: { name: 'INSPIRE',    color: '#ffb03a', tip: '+2 stars and hits 25% harder' },
-  dance:   { name: 'FOX TROT',   color: '#1fb58f', tip: 'dodge the next 2 hits' },
+  dance:   { name: 'FOX TROT',   color: '#1fb58f', tip: 'dodge the next 2 hits (5 against a giant!)' },
   slash:   { name: 'DUAL SLASH', color: '#ff5d5d', tip: 'hero jumps in and hits' },
-  tactics: { name: 'TACTICS',    color: '#3b9bd6', tip: 'it hits 30% softer all battle' },
+  tactics: { name: 'TACTICS',    color: '#3b9bd6', tip: 'it hits a lot softer all battle' },
   pouch:   { name: 'POUCH DIG',  color: '#e0402c', tip: 'free snack + heal' },
 };
 function heroDefShield() {
@@ -385,11 +443,6 @@ function gainXp(c, amt) {
     c.hp = Math.min(maxHpFor(c), c.hp + 6);
   }
   return leveled;
-}
-
-// Which texture a creature uses when walking around the overworld
-function walkerKey(id) {
-  return SPECIES[id].blur ? 'spr-' + id : 'cri-' + id;
 }
 
 // ============================================================
@@ -679,25 +732,34 @@ const SLOT_COUNT = 3;
 const slotKey = s => 'blurbound-slot-' + s;
 // localStorage can be missing or blocked (private window, embedded page): fall back to memory
 const STORE = (() => {
-  const mem = {};
+  const mem = {}; let works = false; try { localStorage.setItem('blurbound-test', '1'); works = localStorage.getItem('blurbound-test') === '1'; localStorage.removeItem('blurbound-test'); } catch (e) {}
   return {
+    works,
     get(k) { try { const v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return k in mem ? mem[k] : null; },
     set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} },
     del(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} },
-    dump() { const o = {}; for (let s = 1; s <= 3; s++) { const v = this.get(slotKey(s)); if (v) o[slotKey(s)] = v; } return o; },
+    dump() { const o = {}; ['blurbound-notes', 'blurbound-prefs', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(slotKey)].forEach(k => { const v = this.get(k); if (v) o[k] = v; }); return o; },
   };
 })();
 
+const KEEPS = () => typeof Keep !== 'undefined';     // keep.js: puts every save in a safe place, too
 function saveGame() {
+  if (KEEPS() && Keep.hold) return;
   try {
-    STORE.set(slotKey(G.slot), JSON.stringify({
-      metKichu: G.metKichu, team: G.team, inv: G.inv,
-      befriended: G.befriended, flags: G.flags,
-      hero: G.hero, heroes: G.heroes, counters: G.counters, quests: G.quests,
-      farmBoarded: G.farmBoarded || [], seen: G.seen || {}, picked: G.picked || {}, spirit: G.spirit || 0, at: G.at || null,
-      savedAt: Date.now(),
-    }));
+    if (KEEPS() && !Keep.mayWrite(G.slot) && Keep.move(G.slot, savedGame())) return;     // another window played this game, too. Now there are two of them
+    G.savedAt = Math.max(Date.now(), (G.savedAt || 0) + 1);   // always later than the save before it, even when a clock is wrong
+    STORE.set(slotKey(G.slot), JSON.stringify(savedGame()));
   } catch (e) { /* private mode etc - play without saving */ }
+  if (KEEPS()) Keep.touch(G.slot);
+}
+function savedGame() {
+  return {
+    metKichu: G.metKichu, team: G.team, inv: G.inv,
+    befriended: G.befriended, flags: G.flags,
+    hero: G.hero, heroes: G.heroes, counters: G.counters, quests: G.quests,
+    farmBoarded: G.farmBoarded || [], seen: G.seen || {}, picked: G.picked || {}, spirit: G.spirit || 0, at: G.at || null,
+    gid: G.gid, dev: KEEPS() ? Keep.dev : '', savedAt: G.savedAt, trail: G.trail || {},      // for the Keeper
+  };
 }
 
 function slotInfo(s) {
@@ -714,8 +776,10 @@ function loadSlot(s) {
   G.slot = s;
   G.defeatedThisVisit = {};
   try {
+    if (KEEPS()) Keep.mine(s);
     const raw = STORE.get(slotKey(s));
     const d = raw ? JSON.parse(raw) : {};
+    G.gid = d.gid || (KEEPS() ? Keep.newId() : 'game'); G.savedAt = d.savedAt || 0; G.trail = KEEPS() ? Keep.grow({ trail: d.trail, dev: d.dev, at: G.savedAt }) : {};
     G.metKichu = !!d.metKichu;
     G.befriended = d.befriended || {};
     G.flags = d.flags || {};
@@ -746,15 +810,15 @@ function loadSlot(s) {
     // older saves: Lily's quest was finished but the promised hero never came
     if (G.quests.lightbelow && G.quests.lightbelow.done && !G.heroes.includes('roo')) G.heroes.push('roo');
     Object.keys(G.befriended).forEach(id => { if (SPECIES[id]) G.seen[id] = true; });
-  } catch (e) { newGame(s); }
+    return true;
+  } catch (e) { return false; }            // a mixed-up save: leave it alone, never write over it
 }
 
-function clearSlot(s) {
-  STORE.del(slotKey(s));
-}
+function clearSlot(s) { if (KEEPS()) Keep.erase(s); else STORE.del(slotKey(s)); }
 
 function newGame(s) {
-  G.slot = s || G.slot;
+  G.slot = s || G.slot; G.gid = KEEPS() ? Keep.newId() : 'game'; G.savedAt = 0; G.trail = {};
+  const was = STORE.get(slotKey(G.slot)); if (was) STORE.set('blurbound-old-' + G.slot, was);   // something in here that nobody could read? Put it aside
   G.metKichu = false;
   G.team = [];
   G.inv = { berry: 3 };

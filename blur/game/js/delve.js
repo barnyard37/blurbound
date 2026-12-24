@@ -4,7 +4,7 @@
 // fills in while you explore. What is where: see dungeons.js
 // ============================================================
 const ALIGHT = { 'd-lamp': 48, cold: 48 };                                     // fire sits this high on top of these
-const TALL = ['d-pillar', 'd-column', 'd-knight', 'd-shelf', 'd-throne', 'd-palm', 'd-post', 'd-scope', 'd-ladder', 'd-tooth', 'd-spike', 'd-violet1', 'd-blue1', 'd-lion', 'd-altar', 'd-cart', 'd-rack', 'd-block'];
+const TALL = ['d-pillar', 'd-column', 'd-knight', 'd-shelf', 'd-throne', 'd-palm', 'd-post', 'd-scope', 'd-ladder', 'd-tooth', 'd-spike', 'd-violet1', 'd-blue1', 'd-lion', 'd-altar', 'd-cart', 'd-rack', 'd-block', 'd-tent', 'd-tent2', 'd-tree', 'd-crag', 'd-spears'];
 const SHINY = { 'd-violet1': 0xcdb0ff, 'd-violet2': 0xcdb0ff, 'd-blue1': 0x9fdcff, 'd-blue2': 0x9fdcff, 'd-gold': 0xffe27a, 'd-shroom': 0x9fe8ff, 'd-cart': 0x9fdcff };
 const FOOT_NOTES = {                                                           // things to read: [x, y, button, label, lines]
   dungeon: [
@@ -26,6 +26,18 @@ const FOOT_NOTES = {                                                           /
     [16.2, 43.8, 'READ', 'Read the note', [[null, 'A miner left a note: "I hear wind behind the north wall. There must be MORE CAVE back there!"']]],
     [51.8, 27.4, 'LOOK', 'Look at the tools', [[null, 'Hammers and picks. They dug for blue crystals here, long ago.']]],
   ],
+  // ---- the three giants: every sign has a good tip ----
+  goliath: [
+    [14.4, 26.6, 'READ', 'Read the sign', [[null, 'THE VALLEY OF ELAH. "A giant stood right here and shouted. Every morning and every evening, for 40 days!"'], [null, 'Somebody wrote under it: "He is a ROCK giant. WATER and LEAF hit him HARD."'], [null, '"Is his shield up? Then save your stars for a move that SMASHES SHIELDS."']]],
+    [22.6, 19.8, 'LOOK', 'Look at the stones', [[null, 'Five smooth stones, right by the brook.'], [null, 'David picked up five of them. He only needed ONE. (1 Samuel 17:40)']]],
+  ],
+  behemoth: [
+    [23, 27.2, 'READ', 'Read the sign', [[null, 'BEHEMOTH\'S MARSH. "It eats grass like an ox. But its bones are like tubes of BRONZE!" (Job 40)'], [null, 'Somebody wrote under it: "It is a LEAF giant. EMBER burns it! WATER only tickles."'], [null, '"When it stops to eat GRASS, it gets better. Make it DIZZY, quick!"']]],
+    [19.4, 21.6, 'LOOK', 'Look at the footprint', [[null, 'A footprint. You could take a BATH in it.']]],
+  ],
+  leviathan: [
+    [16.6, 23, 'READ', 'Read the sign', [[null, 'THE DEEP. "Can you catch Leviathan with a fish hook?" (Job 41:1)'], [null, 'Somebody wrote under it: "NO. You can not. I tried."'], [null, '"It is a WATER giant. SPARK and LEAF hit it HARD. After its BIGGEST hit it has to rest. Then GO!"']]],
+  ],
 };
 
 const Delve = {
@@ -39,6 +51,7 @@ const Delve = {
   open(gate) { return gate === 'gold' ? !!(G.flags['gold-door'] || G.flags['beat-flarewing']) : (gate === 'vault' ? this.bossDone : this.bossDone || this.lit() >= 3); },
   found(q) { return q.id === 'vault' ? this.open('vault') : !!G.flags['secret-' + q.id]; },
   hiding(id, x, y) { return (DUN[id].secrets || []).find(q => !this.found(q) && (inSecret(q, x, y + 0.3) || inSecret(q, x, y - 0.3))); },
+  ready(giant) { return teamLevel() >= SPECIES[giant].giant.door; },     // is your team strong enough for this giant's door?
   state(id) { return (DUN[id].gates || []).map(g => +this.open(g.id)).join('') + (DUN[id].secrets || []).map(q => +this.found(q)).join('') + +!!G.flags['beat-flarewing']; },
 
   // ---- what is solid ----
@@ -57,7 +70,7 @@ const Delve = {
   paint(W, id) {
     const D = DUN[id], P = this.plan(id), S = SQ, key = 'pixel' + id;
     for (const k in DUN) if (k !== id) ['pixel' + k, ...(DUN[k].secrets || []).map(q => 'patch-' + q.id)].forEach(t => { if (W.textures.exists(t)) W.textures.remove(t); });
-    makeDungeonArt(W);
+    makeDungeonArt(W); if (SPECIES[id] && SPECIES[id].giant) { giantArt(W, id); giantStage(W, id); }      // a giant lives here
     if (!P.L) P.shine();
     if (!W.textures.exists(key)) dotsToTexture(W, key, P.paint());
     W.ground(key);
@@ -71,10 +84,13 @@ const Delve = {
     D.stuff.forEach(t => W.thing(...t));
     D.pots.forEach((p, i) => W.pot(p[0], p[1], id === 'dungeon' ? 'd-pot' : 'd-urn', (D.keys || []).find(k => k[3] === 'pot' && k[1] === p[0] && k[2] === p[1])));
     D.gates.forEach(g => { if (!this.open(g.id)) W.gate(g); });
+    if (D.giant) W.levelDoor(D.giant);
+    (D.waves || []).forEach(w => W.water(w[0] * S, w[1] * S, w[2] * S, w[3] * S, w[4]));
+    if (D.flies) W.fireflies(D.flies); if (D.rain) W.rain(D.rain);
     if (id === 'cave') W.water(39 * S, 25.2 * S, 5.4 * S, 1 * S, 7);
     if (id === 'temple') W.water(87 * S, 34.4 * S, 2.6 * S, 1.6 * S, 6);
     if (id === 'dungeon') { W.water(14 * S, 43 * S, 2 * S, 1.2 * S, 4); W.water(22 * S, 48 * S, 2 * S, 1.2 * S, 4); W.water(12.5 * S, 66 * S, 1 * S, 1.4 * S, 2); W.water(24 * S, 60 * S, 1 * S, 1.2 * S, 2); }
-    W.darkness(0.62);
+    W.darkness(D.look.dark || 0.62);
   },
   setup(W, id, o) {
     const D = DUN[id], S = SQ, b = D.back;
@@ -85,7 +101,8 @@ const Delve = {
     W.treasures(id, D.sparkles.map(p => ({ x: p[0] * S, y: p[1] * S })), o.finds, 5);
     D.critters.forEach(c => W.critter(c[0], c[1] * S, c[2] * S, c[3]));
     (FOOT_NOTES[id] || []).forEach(n => W.spot({ x: n[0] * S, y: n[1] * S, r: 46, verb: n[2], label: n[3], when: n[5] ? () => !!G.flags['secret-' + n[5]] : undefined, run: () => W.talk(n[4]) }));
-    if (o.boss) W.rare({ x: D.boss[0] * S, y: D.boss[1] * S, boss: true, ...o.boss });
+    D.stuff.forEach(t => { if (t[0] === 'd-spring') W.pool(t[1] * S, t[2] * S - 14, 48, 26, 'The healing spring! Everybody feels great again!'); });
+    if (o.boss) W.rare({ x: D.boss[0] * S, y: D.boss[1] * S, still: D.boss[2] === 'still', boss: true, ...o.boss });
     if (!G.flags[o.saw]) { G.flags[o.saw] = true; W.later(700, () => UI.banner(D.title, o.hello, 5200)); }
   },
   chest(W, id, c) {
@@ -179,6 +196,7 @@ Object.assign(World.prototype, {
     }
     const g = this.gates.find(q => !q.gone && Delve.open(q.id)); if (g) this.openGate(g);
     // where are you? colour in the little map, and say the name of a new room
+    if (this.doorNow) { const o = this.doorNow, on = Delve.ready(o.id); if (on !== o.on) { o.on = on; o.num.setColor(on ? '#ffe27a' : '#8fc0ff'); o.shine.im.setTintFill(on ? 0xffb02e : 0x3f86ff); o.shine.a = on ? 0.42 : 0.24; } if (on) o.num.setScale((1 + Math.sin(this.clock * 5) * 0.09) / 3); }
     const c = Math.floor(h.y / SQ / 3) * Math.ceil(this.map.w / SQ / 3) + Math.floor(h.x / SQ / 3);
     if (c !== this.cellNow) { this.cellNow = c; if (this.beenHere(c)) this.drawMap(); }
     const x = h.x / SQ, y = h.y / SQ, r = D.areas.findIndex(a => x > a[1] && x < a[3] && y > a[2] && y < a[4]), room = r < 0 ? -1 : D.areas.findIndex(a => a[0] === D.areas[r][0]);
@@ -215,6 +233,31 @@ Object.assign(World.prototype, {
       }, onComplete: () => {
         g.im.setVisible(false); g.bits.forEach(b => b.im.setVisible(false)); this.tall = this.tall.filter(t => t.im !== g.im); if (q) this.reveal(q); else this.rewall(); Snd.secret(); this.sparkle(g.x, g.y - 40, 24);
         this.later(620, () => { this.eye = null; this.later(REDUCED ? 60 : 520, () => { this.busy = null; UI.toast({ great: 'The great door is open!', vault: 'The treasure vault is open!', gold: 'The gold door is open! Somebody big is snoring in there...' }[g.id], 'star', null, 4600); this.goal(true); }); });
+      } });
+    });
+  },
+  // ---------- the door of a giant: it only opens for a strong team ----------
+  levelDoor(g) {
+    const x = g.x * SQ, y = g.y * SQ, need = SPECIES[g.id].giant.door, pic = (key, z) => this.add.image(x, y, 'dart', key).setOrigin(0.5, 1).setScale(DOT).setDepth(z), o = { ...g, x, y, need };
+    pic('d-arch', y - 11).setTint(0xe4e8fa); this.glowAt(x, y - 132, 0.34, 0.55, 0xffa53c);          // two eyes over the door
+    if (G.flags['door-' + g.id]) return this.doorway(o);
+    o.slab = pic('d-slab', y - 10).setTint(0xc9d0ee); o.num = this.label(x, y - 53, String(need), '#8fc0ff', 26).setDepth(y - 9); o.word = this.label(x, y - 101, 'LEVEL', '#dfe9ff', 13).setDepth(y - 9);
+    this.glowAt(x, y - 52, 0.62, 0.24, 0x3f86ff); o.shine = this.torches[this.torches.length - 1]; this.doorNow = o;
+    this.spot({ x, y: y + 24, r: 74, verb: 'LOOK', label: 'Look at the giant door', when: () => !o.gone && !Delve.ready(o.id), run: () => this.talk([[null, 'A giant stone door! The number ' + need + ' glows on it.'], [null, 'Your TEAM LEVEL is ' + teamLevel() + '. (That is your 3 strongest friends, shared out evenly.)'], [null, 'It opens at TEAM LEVEL ' + need + '. You never HAVE to go in... but something GOOD is in there!']]) });
+    this.spot({ x, y: y + 24, r: 74, verb: 'OPEN', label: 'Open the giant door', glow: true, when: () => !o.gone && Delve.ready(o.id), run: () => this.openLevelDoor(o) });
+  },
+  doorway(o) { this.exit({ x0: o.x - 42, y0: o.y - 14, x1: o.x + 42, y1: o.y + 20, to: o.id, ...startOf(o.id) }); this.glowAt(o.x, o.y - 40, 1, 0.55, 0x6fa8ff); },
+  openLevelDoor(o) {
+    o.gone = true; G.flags['door-' + o.id] = G.flags['tell-' + o.id] = true; saveGame(); Snd.key(); this.busy = 'look'; this.vx = this.vy = 0; Pad.clear(); UI.prompt(null); this.near = null; this.eye = { x: o.x, y: o.y - 30 };
+    const w = o.slab.width, H = o.slab.height, k = { k: 0 }; o.num.setColor('#ffe27a'); this.sparkle(o.x, o.y - 52, 18); if (this.hero.y < o.y + 40) { const p = this.nav.nudge(this.hero.x, o.y + 44, HERO_R); this.hero.x = p.x; this.hero.y = p.y; } this.hero.look(0, -1);
+    this.later(REDUCED ? 200 : 800, () => {
+      Snd.rumble(); if (!REDUCED) this.cameras.main.shake(1900, 0.004);
+      this.tweens.add({ targets: k, k: 1, duration: 1900, ease: 'Sine.in', onUpdate: () => {
+        const d = Math.round(k.k * H); o.slab.setCrop(0, 0, w, H - d); o.slab.y = o.y + d * DOT; [[o.num, 53], [o.word, 101]].forEach(([t, up]) => { t.y = o.y - up + d * DOT; t.setAlpha(clampN((up - 12 - d * DOT) / 14, 0, 1)); }); o.shine.a = 0.24 * (1 - k.k);
+        if (Math.random() < 0.6) this.dust(o.x + rand(-76, 76), o.y + 4, 1.6);
+      }, onComplete: () => {
+        [o.slab, o.num, o.word].forEach(t => t.setVisible(false)); this.doorNow = null; this.later(500, () => { Snd.roar(); if (!REDUCED) this.cameras.main.shake(500, 0.006); this.crew.forEach(b => { b.pup.hop(190); this.emote(b.pup, '!', 0.7); }); this.hero.hop(150); });
+        this.later(1500, () => { this.eye = null; this.doorway(o); this.busy = null; UI.toast('The giant door is open! Something BIG is breathing in there...', 'star', null, 5200); this.goal(true); });
       } });
     });
   },

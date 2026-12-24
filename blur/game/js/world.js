@@ -14,6 +14,17 @@ const BOSS_TALK = {
   purple: [['purple', 'WHO dares walk into my throne room?'], ['purple', 'These ruins were mine before your village even had a name!'], ['purple', 'So. Show me what your friends can do.']],
   flarewing: [[null, 'The altar flares up. Something HUGE opens its wings!']],
 };
+// the giants talk big. What you say back is almost what David said! (1 Samuel 17:43-45)
+const GIANT_TALK = {
+  goliath: h => [['goliath', 'HA HA HA! Look at you! Am I a DOG, that you come at me with STICKS?'], [h, 'You have a sword and a spear. But God is on my side. And so are my friends!'], ['goliath', 'Then come over here, little one!']],
+  behemoth: h => [[null, 'The ground shakes. THUMP. THUMP. THUMP.'], [null, 'BEHEMOTH lifts its head out of the reeds. Its tail swings like a CEDAR TREE!'], [h, 'Wow. It is so BIG! But the one who made it made us, too. Ready, everybody?']],
+  leviathan: h => [[null, 'The water goes dark. Two eyes open, bright like the morning sun.'], [null, 'Smoke comes out of its nose, like from a boiling pot!'], [h, 'Nobody ever caught you with a fish hook. Good thing I brought my friends!']],
+};
+const GIANT_AGAIN = {
+  goliath: h => [['goliath', 'YOU. With the little friends. My head STILL hurts!'], ['goliath', 'One more time. And today I put my helmet on RIGHT.']],
+  behemoth: () => [[null, 'BEHEMOTH sniffs at you. It remembers you! It scrapes the ground with one foot.']],
+  leviathan: () => [[null, 'The water goes flat. It was waiting for you.']],
+};
 const BOSS_AGAIN = {
   purple: [['purple', 'You again?! Hm. Nobody ever comes BACK to see me...'], ['purple', 'Show me you are still strong. Then maybe... we can talk.']],
 };
@@ -26,6 +37,7 @@ class World extends Phaser.Scene {
   create() {
     World.now = this;
     const id = this.mapId = this.want.map || 'church', M = this.map = MAPS[id];
+    Walks.tidy(id);
     this.clock = 0; this.busy = 'arriving'; this.grace = 0; this.near = null; this.goalT = 0; this.saveT = 0; this.spawnT = 0; this.punch = 0;
     this.spots = []; this.props = []; this.wilds = []; this.bushes = []; this.exits = []; this.pools = []; this.fx = []; this.finds = []; this.trees = []; this.drift = []; this.torches = []; this.crew = []; this.rares = []; this.napT = 1;
     this.dir = { x: 0, y: 1 }; this.vx = 0; this.vy = 0; this.speed = 0; this.going = 0; this.dashT = 0; this.dashRest = 0; this.after = 0; this.idle = 0;
@@ -39,7 +51,7 @@ class World extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(M.bg);
 
     const at = this.nav.nudge(this.want.x != null ? this.want.x : M.start.x, this.want.y != null ? this.want.y : M.start.y, HERO_R);
-    this.hero = new Puppet(this, smallKey(G.hero), HERO_H, at.x, at.y, { face: ART.face[G.hero] });
+    this.hero = new Puppet(this, smallKey(G.hero), HERO_H, at.x, at.y, { to: M.delve ? 180 : 0, runAt: 265 });
     this.look = { x: 0, y: 0 }; this.cx = at.x; this.cy = at.y - 26;
     this.arrow = this.add.image(0, 0, 'arrow').setDepth(6400).setVisible(false);
     this.pin = this.add.image(0, 0, 'arrow').setDepth(6400).setAngle(90).setVisible(false);
@@ -72,7 +84,8 @@ class World extends Phaser.Scene {
     const cam = this.cameras.main, h = this.hero;
     this.look.x += (this.vx / RUN * 78 - this.look.x) * Math.min(1, dt * 2.4);
     this.look.y += (this.vy / RUN * 56 - this.look.y) * Math.min(1, dt * 2.4);
-    const e = this.eye, k = 1 - Math.exp(-dt * (e ? (REDUCED ? 99 : 5) : 8));      // eye: look at something far away for a moment
+    let e = this.eye; const k = 1 - Math.exp(-dt * (e ? (REDUCED ? 99 : 5) : 8));      // eye: look at something far away for a moment
+    if (!e && this.map.delve && SPECIES[this.mapId]) { const w = this.wilds.find(q => q.boss && !q.gone), d = w ? Math.hypot(w.x - h.x, w.y - h.y) : 999, f = clampN((460 - d) / 190, 0, 1) * 0.6; if (f) e = { x: h.x + (w.x - h.x) * f, y: h.y - 26 + (w.y - 74 - h.y) * f }; }      // a giant is close: lean back and look up at him
     this.cx += ((e ? e.x : h.x + this.look.x) - this.cx) * k; this.cy += ((e ? e.y : h.y - 26 + this.look.y) - this.cy) * k;
     const z = this.baseZoom * (1 + this.punch * 0.3), hw = cam.width / z / 2, hh = cam.height / z / 2;
     const x = this.map.w <= hw * 2 ? this.map.w / 2 : clampN(this.cx, hw, this.map.w - hw);
@@ -115,7 +128,7 @@ class World extends Phaser.Scene {
     const h = this.hero, v = live ? Pad.vec() : { x: 0, y: 0, len: 0 };
     this.dashRest = Math.max(0, this.dashRest - dt); this.after = Math.max(0, this.after - dt);
     const pushing = v.len > 0.15;
-    if (pushing) { this.dir = { x: v.x / v.len, y: v.y / v.len }; this.going += dt; if (Math.abs(v.x) > 0.2) h.look(v.x); this.idle = 0; } else { this.going = 0; this.idle += dt; }
+    if (pushing) { this.dir = { x: v.x / v.len, y: v.y / v.len }; this.going += dt; h.look(v.x, v.y); this.idle = 0; } else { this.going = 0; this.idle += dt; if (live && this.idle > 2.6) h.look(0, 1); }
     if (this.dashT > 0 && live) {
       this.dashT -= dt;
       this.vx = this.dashDir.x * DASH; this.vy = this.dashDir.y * DASH;
@@ -136,7 +149,7 @@ class World extends Phaser.Scene {
       // walls really stop you: your speed is however far you got
       if (this.dashT <= 0 && live) { const rx = (h.x - bx) / dt, ry = (h.y - by) / dt; if (Math.hypot(rx, ry) < Math.hypot(this.vx, this.vy) * 0.6) { this.vx = rx; this.vy = ry; this.going = Math.min(this.going, 0.2); } }
     }
-    h.animate(dt, this.dashT > 0 ? 0 : moved, this.vx);
+    h.animate(dt, this.dashT > 0 ? 0 : moved, this.vx, this.vy);
     if (h.stepped && this.speed > 40) { const run = this.speed > 265; Snd.step(this.map.delve ? this.stepOn(h.x, h.y) : (this.onWood(h.x, h.y) ? 'wood' : this.map.ground), run); if (run) this.dust(h.x - this.dir.x * 8, h.y, 0.8); }
   }
   stepOn(x, y) { const s = Delve.now.P.at(x, y); return s === MAT.plank || s === MAT.across || s === MAT.along ? 'wood' : (s === MAT.dune || s === MAT.dirt ? 'sand' : (s === MAT.grass ? 'grass' : 'stone')); }
@@ -144,7 +157,7 @@ class World extends Phaser.Scene {
 
   press() {
     if (this.busy || UI.open) return;
-    if (this.near) { const s = this.near; Snd.select(); this.vx = this.vy = 0; if (Math.abs(s.x - this.hero.x) > 4) this.hero.look(s.x - this.hero.x); s.run(); return; }
+    if (this.near) { const s = this.near; Snd.select(); this.vx = this.vy = 0; if (Math.abs(s.x - this.hero.x) + Math.abs(s.y - this.hero.y) > 4) this.hero.look(s.x - this.hero.x, s.y - this.hero.y); s.run(); return; }
     if (this.dashT > 0 || this.dashRest > 0) return;
     // leap the way you face, and curve a little toward a creature that is nearly in front of you
     let d = { x: this.dir.x, y: this.dir.y }, best = 0.72;
@@ -154,7 +167,7 @@ class World extends Phaser.Scene {
       if (c > best) { best = c; d = { x: (w.x - this.hero.x) / w.d, y: (w.y - this.hero.y) / w.d }; }
     }
     this.dashDir = d; this.dashT = DASH_TIME; this.dashRest = DASH_TIME + DASH_REST; this.ghostT = 0;
-    if (Math.abs(d.x) > 0.2) this.hero.look(d.x);
+    this.hero.look(d.x, d.y);
     this.hero.vz = 105; this.hero.z = Math.max(this.hero.z, 0.1); this.hero.sqv -= 5;
     this.dust(this.hero.x, this.hero.y, 1.3); Snd.dash();
   }
@@ -167,7 +180,7 @@ class World extends Phaser.Scene {
     this.crew.forEach(b => b.pup.destroy());
     this.crew = want.map((c, i) => {
       const p = spots[i] || { x: x != null ? x : this.hero.x, y: y != null ? y : this.hero.y };
-      return { c, pup: new Puppet(this, smallKey(c.id), worldHeight(c.id) * 0.9, p.x, p.y, { face: ART.face[c.id] }) };
+      return { c, pup: new Puppet(this, smallKey(c.id), worldHeight(c.id) * 0.9, p.x, p.y, { runAt: 265 }) };
     });
     if (!this.trail || x != null) {                       // arriving: friends line up beside you, wherever there is room
       const hx = x != null ? x : this.hero.x, hy = y != null ? y : this.hero.y; let best = null;
@@ -194,23 +207,23 @@ class World extends Phaser.Scene {
       const A = T[Math.max(0, j - 1)], B = T[j], f = B.d > A.d ? clampN((b.at - A.d) / (B.d - A.d), 0, 1) : 1;
       const tx = A.x + (B.x - A.x) * f, ty = A.y + (B.y - A.y) * f, k = Math.min(1, dt * 20);
       p.x += (tx - p.x) * k; p.y += (ty - p.y) * k;
-      const m = Math.hypot(p.x - bx, p.y - by), vx = dt > 0 ? (p.x - bx) / dt : 0;
-      if (Math.abs(vx) > 16) p.look(vx); else if (this.idle > 0.8) p.look(h.x - p.x);
+      const m = Math.hypot(p.x - bx, p.y - by), vx = dt > 0 ? (p.x - bx) / dt : 0, vy = dt > 0 ? (p.y - by) / dt : 0;
+      if (Math.hypot(vx, vy) > 24) p.look(vx, vy); else if (this.idle > 3) p.look(0, 1); else if (this.idle > 0.8) p.look(h.x - p.x, h.y - p.y);
       if (this.idle > 3 && Math.random() < dt * 0.35) { p.hop(150); if (Math.random() < 0.4) this.emote(p, 'paw', 0.9); }
-      p.animate(dt, m, vx);
+      p.animate(dt, m, vx, vy);
     });
   }
-  heroChanged() { this.hero.setKey(smallKey(G.hero), HERO_H); this.hero.art = ART.face[G.hero] || 1; this.poof(this.hero.x, this.hero.y - 30, 12); this.hero.hop(180); Snd.item(); }
+  heroChanged() { this.hero.setKey(smallKey(G.hero), HERO_H); this.poof(this.hero.x, this.hero.y - 30, 12); this.hero.hop(180); Snd.item(); }
 
   // ---------- people, signs, chests ----------
   spot(s) { this.spots.push(s); return s; }
   folk(k, x, y) {
-    const p = new Puppet(this, smallKey('npc-' + k), 60, x, y, { dir: -1 }); p.folk = k; p.watch = true; this.props.push(p);
+    const p = new Puppet(this, smallKey('npc-' + k), WALKS['npc-' + k].world, x, y); p.folk = k; p.watch = true; this.props.push(p);
     this.spot({ x, y, r: 64, verb: 'TALK', label: 'Talk to ' + FOLK[k].name, who: k, mark: p, run: () => this.chat(k) });
   }
   prop(p, dt) {
     const h = this.hero, d = Math.hypot(h.x - p.x, h.y - p.y);
-    if (p.watch && d < 190) p.look(h.x - p.x);
+    if (p.watch) { if (d < 190) p.look(h.x - p.x, h.y - p.y); else if (d > 230) p.look(0, 1); }
     if (p.happy && (p.happyT = (p.happyT || p.happy) - dt) <= 0) { p.happyT = p.happy * rand(0.7, 1.3); p.hop(170); this.emote(p, 'paw', 0.8); }
     p.animate(dt, 0, 0);
     // a gold "!" means: I have a job for you
@@ -308,7 +321,7 @@ class World extends Phaser.Scene {
     if (this.busy === 'travel') return;
     this.busy = 'travel'; Snd.door(); UI.prompt(null);
     G.at = placeAt(to, x, y); saveGame();
-    UI.iris('close', this.heroAt(), () => { UI.loading(MAPS[to].tex && !this.textures.exists(MAPS[to].tex) ? 'Painting ' + MAPS[to].name + '...' : ''); setTimeout(() => this.scene.restart({ map: to, x, y }), 40); });
+    UI.iris('close', this.heroAt(), () => { UI.loading(MAPS[to].tex && !this.textures.exists(MAPS[to].tex) ? 'Painting ' + MAPS[to].name + '...' : ''); Walks.load(to, () => this.scene.restart({ map: to, x, y })); });
   }
 
   // ---------- wild creatures ----------
@@ -316,7 +329,7 @@ class World extends Phaser.Scene {
     const key = s.key || s.id;
     if (!this.rares.includes(s)) this.rares.push(s);
     if ((!s.key && G.befriended[s.id]) || napping(key) || this.wilds.some(w => w.key === key && !w.gone)) return;
-    this.wilds.push(new Wild(this, s.id, s.x, s.y, s.lvl, { key, boss: s.boss, rare: true, name: s.name, brain: s.boss ? 'boss' : RARE_BRAIN[s.id] }));
+    this.wilds.push(new Wild(this, s.id, s.x, s.y, s.lvl, { key, boss: s.boss, still: s.still, rare: true, name: s.name, brain: s.boss ? 'boss' : RARE_BRAIN[s.id] }));
   }
   // a Blur you beat has a nap, and then it is back
   naps(dt) {
@@ -354,10 +367,23 @@ class World extends Phaser.Scene {
     }
   }
   bossTalk(w) {
+    if (SPECIES[w.id].giant) return this.giantTalk(w);
     const lines = (G.flags['beat-' + w.id] && BOSS_AGAIN[w.id]) || BOSS_TALK[w.id] || [[null, 'Something big is here...']];
     this.talk(lines, () => UI.ask(w.id, w.name + ' is level ' + w.lvl + '. Ready?', [['FIGHT!', () => this.fight(w, 'normal')], ['NOT YET', () => { const p = this.nav.nudge(this.hero.x, this.hero.y + 60, HERO_R); this.hero.x = p.x; this.hero.y = p.y; }]]));
   }
-  fight(w, how) {
+  // a giant: first some big words, then you pick your mighty three
+  giantTalk(w) {
+    const back = () => { const p = this.nav.nudge(this.hero.x, this.hero.y + 70, HERO_R); this.hero.x = p.x; this.hero.y = p.y; };
+    if (!firstAlive()) { UI.toast('Your friends are all worn out! Go to the healing spring first.', 'heal'); back(); return; }
+    Snd.roar(); if (!REDUCED) this.cameras.main.shake(420, 0.006); this.eye = { x: w.x, y: w.y - 60 };
+    this.talk((G.flags['beat-' + w.id] ? GIANT_AGAIN : GIANT_TALK)[w.id](G.hero), () => { this.eye = null; UI.mighty(w, team => this.fight(w, 'normal', team), back); });
+  }
+  // the first time your team is strong enough for a giant's door, somebody has to tell you!
+  giantNews() {
+    const id = GIANTS.find(g => !G.flags['tell-' + g] && !G.flags['door-' + g] && Delve.ready(g)); if (!id || this.busy || UI.open) return;
+    G.flags['tell-' + id] = true; saveGame(); Snd.notice(); UI.toast('TEAM LEVEL ' + SPECIES[id].giant.door + '! The giant door ' + GIANT_DOOR[id] + ' will open for you now.', 'crown', null, 8000);
+  }
+  fight(w, how, team) {
     if (this.busy) return;
     if (!firstAlive()) { this.grace = 3; UI.toast('Your friends are all worn out! Find water, or rest at the church.', 'heal'); return; }
     this.busy = 'fight'; this.foe = w; this.vx = this.vy = 0; Pad.clear(); UI.prompt(null);
@@ -365,10 +391,10 @@ class World extends Phaser.Scene {
     if (how === 'surprise') { Snd.gotcha(); w.pup.hop(230); this.emote(w.pup, '!', 0.7); this.poof(w.x, w.y - 16, 10, 0xffe27a); this.float(w.x, w.y - w.pup.h - 26, 'SURPRISE!', '#ffd84a', 1.7); }
     else if (how === 'ambush') { Snd.uhoh(); this.hero.hop(210); this.emote(this.hero, '!', 0.7); this.float(this.hero.x, this.hero.y - 92, 'AMBUSH!', '#ff8d7e', 1.7); }
     else { Snd.notice(); this.hero.hop(140); w.pup.hop(140); if (w.rare) this.float(w.x, w.y - w.pup.h - 26, w.boss ? 'BOSS BATTLE!' : 'A RARE BLUR!', '#ffd84a', 1.5); }
-    this.hero.look(w.x - this.hero.x);
+    this.hero.look(w.x - this.hero.x, w.y - this.hero.y); w.pup.look(this.hero.x - w.x, this.hero.y - w.y);
     this.later(REDUCED ? 260 : 520, () => UI.iris('close', this.screenAt((w.x + this.hero.x) / 2, (w.y + this.hero.y) / 2 - 24), () => {
       const c = makeCreature(w.id, w.lvl);
-      this.scene.launch('Battle', { foe: c, start: how, boss: w.boss, name: w.name, bg: this.map.battle || 'forest', key: w.key, dark: this.map.dark });
+      this.scene.launch('Battle', { foe: c, start: how, boss: w.boss, team, name: w.name, bg: this.map.battle || 'forest', key: w.key, dark: this.map.dark });
       this.scene.sleep();
     }));
   }
@@ -379,20 +405,20 @@ class World extends Phaser.Scene {
     UI.mode('world'); this.fit(); this.camera(1); Snd.song(this.map.song); UI.crew(); UI.bag();
     if (r.how === 'lost') {                                // in a dungeon you wake up on its front steps, anywhere else in the church
       const D = !!this.map.delve, to = D ? this.mapId : 'church', at = D ? startOf(to) : { x: 400, y: 440 };
-      this.busy = 'travel'; healTeam(); G.at = D ? placeAt(to, at.x, at.y) : null; saveGame(); G.flags.tumbled = true; this.scene.restart({ map: to, ...at }); return;
+      this.busy = 'travel'; healTeam(); G.at = D ? placeAt(to, at.x, at.y) : null; saveGame(); G.flags.tumbled = true; Walks.load(to, () => this.scene.restart({ map: to, ...at })); return;
     }
     this.crewChanged();
     if (w && (r.how === 'friend' || r.how === 'beat')) {
       G.flags.wonOne = true;
       const s = SPECIES[w.id];
       if (w.key) G.defeatedThisVisit[w.key] = Date.now();
-      if (w.boss) { G.flags['beat-' + w.id] = true; if (w.key === 'temple-flarewing') this.later(1100, () => this.kingChest()); }
+      if (w.boss) { G.flags['beat-' + w.id] = true; if (w.key === 'temple-flarewing') this.later(1100, () => this.kingChest()); const g = s.giant; if (g && !hasArmor(g.prize)) { G.flags['armor-' + g.prize] = true; this.later(1000, () => UI.armorNew(g.prize, () => this.goal(true))); } }
       if (r.how === 'beat') this.later(350, () => this.poof(w.x, w.y - 16, 8));
       w.destroy();
       this.later(500, () => { if (!s.blur) this.count('commonsBeaten', 1); if (w.id === 'purple') { G.counters.purpleBeaten = 1; this.quests(); } if (this.mapId === 'desert' || this.map.desert) this.count('desertBeaten', 1); this.goal(true); });
       const f = r.how === 'friend' && fruitOf(w.id); if (f) this.later(900, () => UI.powerNew(f));
     } else if (w) { w.stun = 3.2; if (w.st === 'pop') { w.st = 'loose'; w.touch = true; } w.met = true; }
-    saveGame();
+    saveGame(); this.later(2600, () => this.giantNews());
     UI.iris('open', this.heroAt());
   }
 
@@ -435,7 +461,7 @@ class World extends Phaser.Scene {
   label(x, y, text, color, size) { return this.add.text(x, y, text, { fontFamily: '"Lilita One", sans-serif', fontSize: Math.round((size || 15) * 3) + 'px', color: color || '#fff', stroke: '#0d1730', strokeThickness: 14 }).setOrigin(0.5).setScale(1 / 3).setDepth(6050); }
   tagFor(w) {
     const lead = firstAlive() || { lvl: 5 }, gap = w.lvl - lead.lvl;
-    const t = this.label(0, 0, (w.rare ? w.name + '  ' : '') + 'Lv ' + w.lvl, gap <= -1 ? '#bdf5a8' : (gap <= 1 ? '#fff0b0' : '#ffa99c'), this.textSize || 12); return t.setOrigin(0.5, 1);
+    const t = this.label(0, 0, (w.rare ? w.name + '  ' : '') + 'Lv ' + w.lvl, ['#bdf5a8', '#fff0b0', '#ffc27d', '#ff9d8f'][ringFor(gap).step], this.textSize || 12); return t.setOrigin(0.5, 1);
   }
   float(x, y, text, color, big) { const t = this.label(x, y, text, color, (this.textSize || 12) * 1.25 * (big || 1)).setDepth(6500); const s = t.scale; t.setScale(s * 0.3); this.tweens.add({ targets: t, scale: s, duration: 160, ease: 'Back.out' }); this.tweens.add({ targets: t, y: y - 34, alpha: 0, duration: 700, delay: 550, onComplete: () => t.destroy() }); }
   dust(x, y, s) { if (REDUCED) return; const im = this.add.image(x + rand(-4, 4), y - 2, 'puff').setDepth(y - 1).setAlpha(0.55).setScale(0.16 * (s || 1)).setTint(this.map.ground === 'sand' ? 0xf3dcab : 0xffffff); this.tweens.add({ targets: im, y: y - rand(7, 15), scale: 0.42 * (s || 1), alpha: 0, duration: 380, onComplete: () => im.destroy() }); }
@@ -476,6 +502,9 @@ class World extends Phaser.Scene {
   petals(key, n) { if (REDUCED) return; for (let i = 0; i < n; i++) { const im = this.add.image(0, 0, key).setDepth(6300).setScale(rand(0.7, 1.4)), o = { x: rand(0, 1), y: rand(0, 1), s: rand(22, 46), w: rand(0, 6) }; let first = true; this.drift.push({ go: (dt, v) => { if (first) { o.px = v.x0 + o.x * v.hw * 2; o.py = v.y0 + o.y * v.hh * 2; first = false; } o.py += o.s * dt; o.px += (Math.sin(this.clock * 1.3 + o.w) * 20 - 14) * dt; if (o.py > v.y1 + 12) o.py = v.y0 - 10; if (o.py < v.y0 - 14) o.py = v.y1 + 8; if (o.px < v.x0 - 12) o.px = v.x1 + 10; if (o.px > v.x1 + 14) o.px = v.x0 - 10; im.setPosition(o.px, o.py).setRotation(this.clock * 1.4 + o.w); } }); } }
   haze(n) { if (REDUCED) return; for (let i = 0; i < n; i++) { const im = this.add.image(0, 0, 'puff').setDepth(6300).setAlpha(rand(0.05, 0.1)).setTint(0xfff0cf).setScale(rand(5, 9), rand(1.2, 2.2)), o = { f: 1, x: rand(0, 1), y: rand(0, 1), s: rand(30, 80) }; this.drift.push({ go: (dt, v) => { const W = v.hw * 2 + 340; if (o.f) { o.px = v.x0 - 170 + o.x * W; o.py = v.y0 + o.y * v.hh * 2; o.f = 0; } o.px += o.s * dt; if (o.px > v.x1 + 170) { o.px = v.x0 - 165; o.py = v.y0 + Math.random() * v.hh * 2; } if (o.px < v.x0 - 175) o.px = v.x1 + 165; im.setPosition(o.px, o.py); } }); } }
   torch(x, y, s, a) { const im = this.add.image(x, y, 'glow').setDepth(5600).setBlendMode('ADD'); this.torches.push({ im, k: rand(0, 9), s: s || 1.05, a: a || 1 }); }
+  // little lights that float around, on and off
+  fireflies(n) { if (REDUCED) return; for (let i = 0; i < n; i++) { const im = this.add.image(0, 0, 'spark').setDepth(6300).setTint(0xe6ff9a), o = { x: rand(0.06, 0.94) * this.map.w, y: rand(0.12, 0.9) * this.map.h, a: rand(0, 6.28), w: rand(0, 6.28), s: rand(0.7, 1.4) }; this.drift.push({ go: () => { const t = this.clock * o.s; im.setPosition(o.x + Math.sin(t * 0.7 + o.a) * 46, o.y + Math.cos(t * 0.9 + o.w) * 30 - 30).setAlpha(Math.max(0, Math.sin(t * 1.9 + o.w)) * 0.9).setScale(0.13 + 0.05 * Math.sin(t * 3)); } }); } }
+  rain(n) { if (REDUCED) return; for (let i = 0; i < n; i++) { const im = this.add.rectangle(0, 0, 2, rand(12, 22), 0xbfdcff).setDepth(6300).setAlpha(rand(0.18, 0.42)).setAngle(8), o = { x: rand(0, 1), y: rand(0, 1), s: rand(620, 860), f: 1 }; this.drift.push({ go: (dt, v) => { if (o.f) { o.px = v.x0 + o.x * v.hw * 2; o.py = v.y0 + o.y * v.hh * 2; o.f = 0; } o.py += o.s * dt; o.px -= o.s * 0.14 * dt; if (o.py > v.y1 + 20) { o.py = v.y0 - 20 - Math.random() * 60; o.px = v.x0 + Math.random() * (v.hw * 2 + 90); } if (o.py < v.y0 - 90) o.py = v.y1; if (o.px < v.x0 - 20) o.px += v.hw * 2 + 40; if (o.px > v.x1 + 100) o.px -= v.hw * 2 + 40; im.setPosition(o.px, o.py); } }); } }
   // fish that swim around and around under the water
   koi(P, n) {
     for (let i = 0; i < n; i++) {

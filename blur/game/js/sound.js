@@ -58,6 +58,7 @@ const Snd = {
   },
   dash() { this.noise(0.22, { f: 700, to: 3200, vol: 0.22, type: 'bandpass', q: 1.2 }); this.tone(260, 0.16, { to: 620, vol: 0.12 }); },
   land() { this.noise(0.09, { f: 420, vol: 0.2 }); },
+  trick() { this.tone(740, 0.05, { type: 'square', vol: 0.09 }); this.tone(554, 0.05, { type: 'square', vol: 0.09, at: 0.06 }); this.tone(880, 0.08, { type: 'square', vol: 0.1, at: 0.12 }); },      // careful, a tricky ring!
   notice() { this.tone(880, 0.07, { type: 'square', vol: 0.1 }); this.tone(1320, 0.12, { type: 'square', vol: 0.1, at: 0.07 }); },
   gotcha() { [523, 784, 1047].forEach((f, i) => this.tone(f, 0.12, { at: i * 0.055, vol: 0.2, type: 'square' })); },
   uhoh() { this.tone(330, 0.16, { to: 200, type: 'sawtooth', vol: 0.16 }); this.tone(240, 0.24, { to: 130, type: 'sawtooth', vol: 0.16, at: 0.13 }); },
@@ -102,12 +103,20 @@ const Snd = {
     else if (look === 'twister' || look === 'dark') this.noise(0.8, { f: 300, to: 1500, vol: 0.24, type: 'bandpass', q: 1.4 });
     else if (look === 'jet') this.noise(0.6, { f: 900, to: 2600, vol: 0.16, type: 'bandpass' });
     else if (look === 'dive' || look === 'storm' || look === 'dash') this.noise(0.3, { f: 400, to: 2600, vol: 0.16, type: 'bandpass' });
+    else if (look === 'sword' || look === 'spear') { this.noise(0.5, { f: 500, to: 2900, vol: 0.2, type: 'bandpass', q: 1.6 }); this.tone(700, 0.5, { to: 1500, vol: 0.05, type: 'triangle' }); }
+    else if (look === 'breath') { this.noise(1.1, { f: 200, to: 1500, vol: 0.34 }); this.tone(70, 0.9, { to: 150, type: 'sawtooth', vol: 0.16 }); }
+    else if (look === 'tide') { this.noise(1.3, { f: 240, to: 1300, vol: 0.46 }); this.tone(55, 1.1, { to: 90, type: 'sine', vol: 0.3 }); }
+    else if (look === 'stomp') this.tone(200, 0.4, { to: 700, type: 'triangle', vol: 0.12 });
   },
   // ...and lands
   look(look) {
     if (look === 'bolt' || look === 'dive') { this.noise(0.3, { f: 5000, to: 500, vol: 0.42, type: 'bandpass', q: 0.6 }); this.tone(1500, 0.14, { to: 90, type: 'sawtooth', vol: 0.18 }); }
     else if (look === 'meteor' || look === 'bomb' || look === 'orb') { this.tone(90, 0.6, { to: 32, type: 'sine', vol: 0.7 }); this.noise(0.5, { f: 1200, to: 90, vol: 0.5 }); }
     else if (look === 'fire') this.noise(0.4, { f: 1800, to: 260, vol: 0.32 });
+    else if (look === 'sword') { this.noise(0.12, { f: 4200, to: 1400, vol: 0.34, type: 'bandpass' }); [1760, 2330].forEach(f => this.tone(f, 0.3, { vol: 0.07, type: 'square', to: f * 0.97 })); }
+    else if (look === 'bash') { [196, 311, 523].forEach(f => this.tone(f, 0.6, { vol: 0.15, type: 'triangle', to: f * 0.96 })); this.noise(0.08, { f: 1500, vol: 0.4, type: 'bandpass' }); }
+    else if (look === 'spear' || look === 'stomp' || look === 'breath' || look === 'tremor') { this.tone(76, 0.8, { to: 28, type: 'sine', vol: 0.8 }); this.noise(0.6, { f: look === 'breath' ? 2200 : 900, to: 80, vol: 0.55 }); }
+    else if (look === 'tide') { this.noise(0.9, { f: 2600, to: 240, vol: 0.5 }); this.tone(110, 0.4, { to: 45, type: 'sine', vol: 0.4 }); }
     else if (look === 'rock' || look === 'boulder' || look === 'slam' || look === 'bone') { this.tone(110, 0.22, { to: 45, vol: 0.5 }); this.noise(0.16, { f: 1100, vol: 0.3, type: 'bandpass' }); }
     else if (look === 'ice') [2093, 2637, 3136, 2349].forEach((f, i) => this.tone(f, 0.16, { at: i * 0.03, vol: 0.09, type: 'triangle' }));
     else if (look === 'glob' || look === 'jet') { this.tone(420, 0.12, { to: 130, vol: 0.24, type: 'sine' }); this.noise(0.14, { f: 900, vol: 0.18 }); }

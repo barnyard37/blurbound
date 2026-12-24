@@ -8,6 +8,7 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 const ST = 'fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"';
 const ICONS = {
+  ring: '<circle cx="12" cy="12" r="8.600" fill="none" stroke="currentColor" stroke-width="3.400"/><circle cx="12" cy="12" r="3.200"/>',
   back: '<path d="M14.8 4.200a1.700 1.700 0 0 1 0 2.400L9.400 12l5.400 5.400a1.700 1.700 0 0 1-2.400 2.400l-6.600-6.600a1.700 1.700 0 0 1 0-2.400l6.600-6.600a1.700 1.700 0 0 1 2.400 0z"/>',
   star: '<path d="M12 2.2l2.9 6.1 6.7.9-4.9 4.6 1.2 6.6L12 17.2l-5.9 3.2 1.2-6.6L2.4 9.2l6.7-.9z"/>',
   paw: '<ellipse cx="12" cy="16.300" rx="5.800" ry="4.700"/><ellipse cx="4.600" cy="11.300" rx="2.300" ry="3"/><ellipse cx="9" cy="6.300" rx="2.300" ry="3.200"/><ellipse cx="15" cy="6.300" rx="2.300" ry="3.200"/><ellipse cx="19.400" cy="11.300" rx="2.300" ry="3"/>',
@@ -52,6 +53,8 @@ const ICONS = {
   spark: '<path d="M12 1.500l2.400 8.100 8.100 2.400-8.100 2.400L12 22.500l-2.400-8.100L1.500 12l8.100-2.400z"/>',
   farm: '<path fill-rule="evenodd" d="M12 2.200l9 5.300 1.200 4H20V21H4v-9.500H1.800l1.200-4zM9 13v8h6v-8z"/>',
   next: '<path d="M5 7h14l-7 10z"/>',
+  helmet: '<path fill-rule="evenodd" d="M12 3.200c5.300 0 8.600 3.700 8.600 8.800v8.800h-5.800v-5.300l1.800-2.700h-3.400v5.400l-1.200 1.500-1.200-1.500v-5.400H7.400l1.800 2.700v5.300H3.400V12c0-5.100 3.300-8.800 8.600-8.800z"/><path d="M10.700 1h2.600v3.400h-2.600z"/>',
+  wave: '<path d="M1.800 20.500c2.600-2 4-4.800 4.200-8C6.300 7 9.600 3 14.600 3c4.200 0 7.200 2.500 7.900 6.200-1.700-1.800-3.800-2.300-5.600-1.500-2 .9-2.600 3-1.700 4.900 1.200 2.600 4 4.600 7.300 5.400v2.500z"/>',
   sword: `<path ${ST} d="M19.500 4.500L9.500 14.500M6.500 11.500l6 6M8.500 15.500L4.500 19.500"/>`,
   feet: `<path ${ST} d="M4 7h9M3 12h7M4 17h9M14 7l5.500 5-5.500 5"/>`,
 };
@@ -243,6 +246,29 @@ const UI = {
     const F = FRUITS[f], who = F.blur ? SPECIES[F.blur].name : ''; Snd.power();
     this.showCard(`<small>New Spirit power!</small>${fruitTile(f, 'huge')}<h2>${F.name}</h2><p>${who ? esc(who) + ' carries it. ' : ''}${esc(F.tip)}</p><p class="prize">${icon('book', 'gold')}<span>${esc(F.lesson)}<br><i>${F.where}</i></span></p>`, then);
   },
+  // you beat a giant! Here is what it was guarding
+  armorNew(a, then) {
+    const A = ARMOR[a]; Snd.power();
+    this.showCard(`<small>The giant's treasure!</small><span class="tile huge${A.light ? ' light' : ''}" style="--c:${A.color}">${icon(A.icon)}</span><h2>${A.name}</h2><p>${esc(A.does)}. From now on it always works!</p><p class="prize">${icon('book', 'gold')}<span>${esc(A.lesson)}<br><i>${A.where}</i></span></p>`, then);
+  },
+  // ten lights: how many times would you win in ten tries?
+  odds(three, lvl) {
+    const n = Math.round(giantOdds(three, lvl) * 10), full = three.length === Math.min(3, G.team.filter(x => x.hp > 0).length);
+    return `<div class="odds o${n <= 1 ? 0 : (n <= 3 ? 1 : (n <= 6 ? 2 : 3))}"><b>Your chances</b><span class="pips" aria-hidden="true">${[...Array(10)].map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span><small>${n < 1 ? 'Not even 1 win in 10 tries' : 'About ' + n + ' win' + (n > 1 ? 's' : '') + ' in 10 tries'}. ${!full ? 'Pick more friends!' : (n >= 9 ? 'You are READY!' : 'Every level you grow makes it better!')}</small></div>`;
+  },
+  // only three of you fit in with a giant: pick your MIGHTY THREE. The first one you tap starts the fight
+  mighty(w, go, no) {
+    const c = $('#card'), g = SPECIES[w.id].giant, cls = SPECIES[w.id].cls, T = G.team, up = T.filter(x => x.hp > 0), max = Math.min(3, up.length), again = G.flags['beat-' + w.id];
+    let three = (this._three || []).filter(x => up.includes(x)); up.slice().sort((p, q) => q.lvl - p.lvl).forEach(x => { if (three.length < max && !three.includes(x)) three.push(x); });
+    this.open = 'card'; Pad.clear(); c.hidden = false; c.onclick = null;
+    const draw = keep => {
+      c.innerHTML = `<div class="tada mighty"><header>${face(w.id)}<div><h2>${esc(w.name)}</h2><p><span class="lv">Lv ${w.lvl}</span>${kindChip(cls)}<span class="pz">${again ? 'Prize: honey' : icon('lock', 'gold') + ' Guards a treasure'}</span></p></div></header><h3>Pick your MIGHTY THREE <small>King David had three, too! (2 Samuel 23:8)</small></h3><div class="three">${T.map((x, i) => { const n = three.indexOf(x); return `<button class="pal3 ${n >= 0 ? 'on' : ''}" data-n="${i}" aria-pressed="${n >= 0}" ${x.hp > 0 ? '' : 'disabled'}>${face(x.id)}<span><b>${esc(nameOf(x))} <span class="lv">Lv ${x.lvl}</span></b><small>${x.hp <= 0 ? 'Worn out' : (matchWords(x, w).map((q, i) => `<em class="${q[0]}">${i ? q[1].toLowerCase() : q[1]}</em>`).join(', ') || 'Even match')}${x.hp <= 0 ? '' : ringSign(ringFor(w.lvl - x.lvl).step)}</small>${hpBar(x)}</span>${n >= 0 ? `<i>${n + 1}</i>` : ''}</button>`; }).join('')}</div>${this.odds(three, w.lvl)}${three.some(x => x.hp < maxHpFor(x) * 0.8) ? `<p class="hurt">${icon('heal')}<span>Somebody is hurt! Step up to the HEALING SPRING first. Or eat a snack.</span></p>` : ''}<ul class="rules"><li>${icon('people')}<span>Only three friends fit in</span></li><li>${icon('bag')}<span>Your BAG works 3 times</span></li><li>${icon('flame')}<span>Each Spirit power works 1 time</span></li></ul><div class="pickrow"><button class="btn" data-go="1" ${three.length ? '' : 'disabled'}>FIGHT!</button><button class="btn pale" data-go="0">Not yet</button></div></div>`;
+      c.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => { const x = T[+b.dataset.n], i = three.indexOf(x); if (i >= 0) three.splice(i, 1); else { if (three.length >= 3) three.shift(); three.push(x); } Snd.select(); draw(b.dataset.n); }; });
+      c.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => end(b.dataset.go === '1'); });
+      const k = keep != null && $(`[data-n="${keep}"]`, c); if (k) { if (this.mayFocus()) k.focus({ preventScroll: true }); } else this.focusFirst(c, '[data-go="1"]');
+    }, end = yes => { off(); c.hidden = true; c.innerHTML = ''; this.open = null; Snd.select(); if (yes) { this._three = three.slice(); go(three.slice()); } else no(); };
+    const keys = this.focusKeys(c, () => end(false)), off = Pad.push((a, x) => { if (a === 'num') { const b = $(`[data-n="${x.n - 1}"]`, c); if (b && !b.disabled) b.click(); return; } keys(a, x); }); draw();
+  },
   theEnd() {
     this.showCard(`<small>You did it!</small><h2>You are BLURBOUND!</h2><div class="allblurs">${BLURS.map(id => `<img src="assets/cut/${id}-s.webp" alt="${esc(SPECIES[id].name)}">`).join('')}</div><p>Every single Blur is your friend now!</p><div class="nine">${FRUIT_ORDER.map(f => fruitTile(f)).join('')}</div><p>And you carry all nine Fruits of the Spirit!</p><p class="prize">${icon('crown', 'gold')}<span>A game by Graham. Thank you for playing!</span></p><p class="psst">Psst... something BIG still sleeps in the Buried Temple.</p>`);
   },
@@ -279,12 +305,12 @@ const UI = {
     else if (what === 'sound') this.toggleSound(true);
     else if (what === 'music') { Snd.tunes = !Snd.tunes; Snd.mix(); this.keepPrefs(); }
     else if (what === 'easy') { PREF.easy = !PREF.easy; this.keepPrefs(); }
-    else if (what === 'home') { const w = World.now; if (w && w.sys.isActive()) G.at = placeAt(w.mapId, w.hero.x, w.hero.y); this.close(); return this.iris('close', null, () => { game.scene.stop('World'); World.now = null; this.title(); this.iris('open'); }); }
+    else if (what === 'home') { const w = World.now; if (w && w.sys.isActive()) G.at = placeAt(w.mapId, w.hero.x, w.hero.y); this.close(); const ok = Promise.race([Keep.flush(G.slot), new Promise(r => setTimeout(r, 6000))]); return this.goTitle(() => ok.then(yes => { if (this.open === 'title') this.toast(yes ? 'Saved to your Claude account! You can close the game now.' : { pocket: 'Saved on this device!', nowhere: 'Careful! This window forgets your game when you close it.' }[Keep.where] || 'Saved on this device. Your Claude account did not answer yet.', yes || Keep.where === 'pocket' ? 'check' : 'close', null, 5000); })); }
     this.draw();
   },
   toggleSound(quiet) { Snd.on = !Snd.on; Snd.wake(); Snd.mix(); this.keepPrefs(); this.speaker(); if (!quiet) this.toast(Snd.on ? 'Sound on' : 'Sound off', Snd.on ? 'sound' : 'mute', null, 1400); else Snd.select(); },
   speaker() { const b = $('#spk'); b.innerHTML = icon(Snd.on ? 'sound' : 'mute'); b.setAttribute('aria-label', Snd.on ? 'Turn sound off' : 'Turn sound on'); },
-  keepPrefs() { STORE.set('blurbound-prefs', JSON.stringify({ on: Snd.on, tunes: Snd.tunes, easy: PREF.easy })); },
+  keepPrefs() { const p = JSON.stringify({ on: Snd.on, tunes: Snd.tunes, easy: PREF.easy }); STORE.set('blurbound-prefs', p); Keep.prefs(p); },
 
   // ----- pages -----
   critter(c, i, on, extra) {
@@ -293,7 +319,7 @@ const UI = {
   },
   tab_team() {
     if (!G.team.length) return `<p class="empty">Nobody yet. Someone is waiting by the altar...</p>`;
-    return `<h2>Your team <small>${G.team.length} of ${TEAM_MAX}</small></h2>${this.say()}<div class="cards">${G.team.map((c, i) => this.critter(c, i, this.sel === String(i), i ? `<button class="btn" data-do="lead" data-v="${i}" data-f="l-${i}">Put in front</button>` : `<p class="tip">${icon('crown', 'gold')} Walks in front and fights first.</p>`)).join('')}</div>`;
+    return `<h2>Your team <small>${G.team.length} of ${TEAM_MAX}</small></h2>${this.say()}<p class="tip teamlv">${icon('people', 'gold')}<span>TEAM LEVEL <b>${teamLevel()}</b> <small>Your 3 strongest friends, shared out evenly. Giant doors look at this number!</small></span></p><div class="cards">${G.team.map((c, i) => this.critter(c, i, this.sel === String(i), i ? `<button class="btn" data-do="lead" data-v="${i}" data-f="l-${i}">Put in front</button>` : `<p class="tip">${icon('crown', 'gold')} Walks in front and fights first.</p>`)).join('')}</div>`;
   },
   tab_bag() {
     const list = Object.keys(ITEMS).filter(id => (G.inv[id] || 0) > 0), it = this.sel && G.inv[this.sel] > 0 ? ITEMS[this.sel] : null;
@@ -301,6 +327,7 @@ const UI = {
     return `<h2>Your bag</h2>${this.say()}<div class="items">${list.map(id => `<button class="item" data-do="pick" data-v="${id}" data-f="i-${id}" aria-pressed="${this.sel === id}">${itemIcon(id)}<span><b>${esc(ITEMS[id].name)}</b><small>${esc(ITEMS[id].tip)}</small></span><i>x${G.inv[id]}</i></button>`).join('')}</div>${it ? (it.fx === 'ascend' ? `<p class="give">Keep this safe! Tiller at the farm uses it to make a creature shine.</p>` : `<p class="give">Who gets the ${esc(it.name)}?</p><div class="feed">${G.team.map((c, i) => `<button data-do="use" data-v="${i}" data-f="u-${i}">${face(c.id)}<b>${esc(nameOf(c))}</b>${hpBar(c)}<small>${c.hp}/${maxHpFor(c)}</small></button>`).join('')}</div>`) : `<p class="give">Tap a snack, then tap a friend to feed.</p>`}`;
   },
   tab_heroes() {
+    G.heroes.forEach(h => Walks.want(h));      // have their 3D walks ready before you pick one
     const how = { foxpool: 'Help Elder Rowan pick berries', roo: 'Face the Master of Purple for Sister Lily', joey: 'Pass Nomad Kai\'s desert trials' };
     return `<h2>Who do you want to be?</h2><div class="heroes">${Object.keys(HEROES).map(id => { const h = HEROES[id], ok = G.heroes.includes(id), on = G.hero === id, a = ASSISTS[h.assist]; return `<button class="hero ${on ? 'on' : ''} ${ok ? '' : 'locked'}" ${ok ? '' : 'disabled'} data-do="hero" data-v="${id}" data-f="h-${id}" aria-pressed="${on}"><span class="pose"><img src="assets/cut/${id}.webp" alt=""></span><b>${ok ? esc(h.name) : '???'}</b>${ok ? `<small>${esc(h.passive[0].toUpperCase() + h.passive.slice(1))}.</small><small><em>${esc(a.name)}:</em> ${esc(a.tip)}.</small>` : `<small>${icon('lock')} ${esc(how[id] || '')}</small>`}${on ? '<i class="you">YOU</i>' : ''}</button>`; }).join('')}</div>`;
   },
@@ -314,16 +341,26 @@ const UI = {
       const id = this.sel, s = SPECIES[id], got = !!G.befriended[id], scan = { kichu: 'kichu.jpg' }[id] || id + '.jpeg';
       return `<button class="back" data-do="pick" data-v="${id}" data-f="back">${icon('back')} Back to all Blurs</button><div class="blurpage"><figure><img src="assets/cut/${id}.webp" alt=""></figure><div><h2>${esc(s.name)}</h2><p>${kindChip(s.cls)} <span class="lv">${got ? 'Your friend!' : 'Still wild'}</span></p><p>${esc(s.desc)}</p>${got ? '' : `<p class="tip">${icon('star', 'gold')} ${esc(BLUR_HINT[id])}</p>`}${fruitOf(id) ? `<p class="carries">${fruitTile(fruitOf(id))}<span>${got ? 'Gives you the Spirit power' : 'Carries the Spirit power'} <b>${FRUITS[fruitOf(id)].name}</b>: ${esc(FRUITS[fruitOf(id)].does.replace(/^./, m => m.toLowerCase()))}.</span></p>` : ''}<p>Strong against: ${(TYPE_BEATS[s.cls] || []).map(kindChip).join(' ')}</p><p>Watch out for: ${weakAgainst(s.cls).map(kindChip).join(' ')}</p></div>${HAS_SCANS ? `<details><summary>See the real drawing</summary><img class="scan" loading="lazy" src="assets/${scan}" alt="The original drawing of ${esc(s.name)}"></details>` : ''}</div>`;
     }
-    const others = Object.keys(SPECIES).filter(id => !SPECIES[id].blur);
-    return `<h2>Blur Book <small>${have} of ${BLURS.length} friends</small></h2><div class="blurs">${BLURS.map(id => { const seen = G.seen[id] || G.befriended[id], got = G.befriended[id]; return `<button class="blur ${got ? 'got' : (seen ? 'seen' : 'dark')}" data-do="pick" data-v="${id}" data-f="b-${id}" ${seen ? '' : 'disabled'}><span><img src="${ART.url[id]}" alt=""></span><b>${seen ? esc(SPECIES[id].name) : '???'}</b>${seen ? `<i>${kindChip(SPECIES[id].cls)}</i>` : ''}${got ? icon('paw', 'trust') : ''}${seen ? '' : `<small>${esc(BLUR_HINT[id])}</small>`}</button>`; }).join('')}</div><h3>Critters you have met</h3><div class="mini">${others.map(id => G.seen[id] ? `<span title="${esc(SPECIES[id].name)}">${face(id)}<small>${esc(SPECIES[id].name)}</small></span>` : `<span class="unk">${face(id)}<small>???</small></span>`).join('')}</div>`;
+    const others = Object.keys(SPECIES).filter(id => !SPECIES[id].blur && !SPECIES[id].giant), w = World.now; if (w) GIANTS.forEach(id => { if (G.seen[id]) giantArt(w, id); });
+    return `<h2>Blur Book <small>${have} of ${BLURS.length} friends</small></h2><div class="blurs">${BLURS.map(id => { const seen = G.seen[id] || G.befriended[id], got = G.befriended[id]; return `<button class="blur ${got ? 'got' : (seen ? 'seen' : 'dark')}" data-do="pick" data-v="${id}" data-f="b-${id}" ${seen ? '' : 'disabled'}><span><img src="${ART.url[id]}" alt=""></span><b>${seen ? esc(SPECIES[id].name) : '???'}</b>${seen ? `<i>${kindChip(SPECIES[id].cls)}</i>` : ''}${got ? icon('paw', 'trust') : ''}${seen ? '' : `<small>${esc(BLUR_HINT[id])}</small>`}</button>`; }).join('')}</div><h3>Giants <small>${GIANTS.filter(id => G.flags['beat-' + id]).length} of ${GIANTS.length} beaten</small></h3><div class="giants">${GIANTS.map(id => { const s = SPECIES[id], met = G.seen[id], won = G.flags['beat-' + id]; return `<div class="${met ? (won ? 'got' : '') : 'dark'}"><span class="pic">${met ? `<img src="${ART.url[id]}" alt="">` : icon('lock')}</span><div><b>${met ? s.name : '???'}</b>${met ? `<i>${kindChip(s.cls)} <span class="lv">Lv ${s.giant.lvl}</span></i><p>${esc(s.desc)}</p><small>${s.where}${won ? ' · <em>You beat him!</em>' : ''}</small>` : `<p>Something big sleeps behind the door ${GIANT_DOOR[id]}.</p><small>Opens at level ${s.giant.door}</small>`}</div></div>`; }).join('')}</div><h3>Critters you have met</h3><div class="mini">${others.map(id => G.seen[id] ? `<span title="${esc(SPECIES[id].name)}">${face(id)}<small>${esc(SPECIES[id].name)}</small></span>` : `<span class="unk">${face(id)}<small>???</small></span>`).join('')}</div>`;
   },
   tab_spirit() {
     const mine = myFruits();
-    return `<h2>Spirit powers <small>${mine.length} of ${FRUIT_ORDER.length}</small></h2><p class="lead">Good timing in battle fills your SPIRIT <span class="cells">${'<i></i>'.repeat(SPIRIT_FULL).replace(/<i>/g, (() => { let n = 0; return () => n++ < G.spirit ? '<i class="on">' : '<i>'; })())}</span> When it is full, use one of these!</p><div class="powers">${FRUIT_ORDER.map(f => { const F = FRUITS[f], has = hasFruit(f); return `<div class="power ${has ? '' : 'locked'}">${fruitTile(f)}<div><b>${F.name}</b><p>${esc(F.tip)}</p>${has ? `<q>${esc(F.lesson)} <small>${F.where}</small></q>` : `<small class="need">${icon('lock')} ${G.seen[F.blur] ? 'Befriend ' + esc(SPECIES[F.blur].name) + ' to get it' : 'A rare Blur carries this one'}</small>`}</div>${F.blur && (has || G.seen[F.blur]) ? face(F.blur) : ''}</div>`; }).join('')}</div><p class="verse">These are the nine Fruits of the Spirit. Look them up together: Galatians 5:22-23.</p>`;
+    return `<h2>Spirit powers <small>${mine.length} of ${FRUIT_ORDER.length}</small></h2><p class="lead">Good timing in battle fills your SPIRIT <span class="cells">${'<i></i>'.repeat(SPIRIT_FULL).replace(/<i>/g, (() => { let n = 0; return () => n++ < G.spirit ? '<i class="on">' : '<i>'; })())}</span> When it is full, use one of these!</p><div class="powers">${FRUIT_ORDER.map(f => { const F = FRUITS[f], has = hasFruit(f); return `<div class="power ${has ? '' : 'locked'}">${fruitTile(f)}<div><b>${F.name}</b><p>${esc(F.tip)}</p>${has ? `<q>${esc(F.lesson)} <small>${F.where}</small></q>` : `<small class="need">${icon('lock')} ${G.seen[F.blur] ? 'Befriend ' + esc(SPECIES[F.blur].name) + ' to get it' : 'A rare Blur carries this one'}</small>`}</div>${F.blur && (has || G.seen[F.blur]) ? face(F.blur) : ''}</div>`; }).join('')}</div><p class="verse">These are the nine Fruits of the Spirit. Look them up together: Galatians 5:22-23.</p>${this.armory()}`;
+  },
+  // the armor that the giants guard
+  armory() {
+    const mine = myArmor(), all = Object.keys(ARMOR);
+    return `<h2 class="next">The armor of God <small>${mine.length} of ${all.length}</small></h2><p class="lead">Three giants sleep behind three big doors. You never HAVE to fight them. But look what they guard! Same level as the giant? You win about 3 times out of 10. Every level you grow makes it better.</p><div class="powers">${all.map(a => { const A = ARMOR[a], has = hasArmor(a), g = SPECIES[A.from].giant, met = G.seen[A.from] || G.flags['tell-' + A.from]; return `<div class="power ${has ? '' : 'locked'}"><span class="tile${A.light ? ' light' : ''}" style="--c:${A.color}">${icon(has || met ? A.icon : 'lock')}</span><div><b>${has || met ? A.name : '???'}</b>${has ? `<p>${esc(A.does)}. Always on!</p><q>${esc(A.lesson)} <small>${A.where}</small></q>` : `${met ? `<p>${esc(A.does)}.</p>` : ''}<small class="need">${icon('lock')} ${G.seen[A.from] ? SPECIES[A.from].name + ' guards it' : 'Behind the big door ' + GIANT_DOOR[A.from]} (TEAM LEVEL ${g.door})</small>`}</div></div>`; }).join('')}</div><p class="verse">Paul wrote about SIX pieces of armor. Can you find the other three? Ephesians 6:10-18.</p>`;
+  },
+  // every kind of creature has its own ring trick. The ones you have met are in this list
+  ringTricks() {
+    const all = Object.keys(TRICKS), met = all.filter(k => G.flags['ring-' + k]);
+    return `<h3>Ring tricks <small>${met.length} of ${all.length}</small></h3>${met.length ? `<ul class="tricks">${met.map(k => `<li>${TRICKS[k].cls ? kindChip(TRICKS[k].cls) : '<span class="kind" style="--c:#53607a">Sneaky</span>'}<span>${TRICKS[k].tip}</span></li>`).join('')}</ul>` : ''}${met.length < all.length ? `<p class="tip">${icon('ring', 'gold')}<span>${met.length ? 'There are more out there. Every kind of creature has its own trick!' : 'A ring with knobs on it plays a trick! Every kind of creature has its own. Meet them all.'}</span></p>` : ''}`;
   },
   tab_more() {
     const sw = (on, t, d, k) => `<button class="switch" role="switch" aria-checked="${!!on}" data-do="${k}" data-f="s-${k}"><span><b>${t}</b><small>${d}</small></span><i></i></button>`;
-    return `<h2>Settings</h2>${sw(Snd.on, 'Sound', Pad.touch ? 'Everything you hear.' : 'Everything you hear. The M key does this too.', 'sound')}${sw(Snd.tunes, 'Music', 'The tunes in the background.', 'music')}${sw(PREF.easy, 'Easy timing', 'The rings close slower and are easier to hit.', 'easy')}<button class="btn wide" data-do="home" data-f="home">Save and go to the title page</button><h3>How to play</h3><ul class="how"><li><b>Move:</b> ${Pad.touch ? 'push the round pad with your thumb' : 'arrow keys or W A S D'}. Keep going and you start to run.</li><li><b>Pounce:</b> ${Pad.touch ? 'the big yellow button' : 'SPACE'}. Land on a creature to surprise it!</li><li><b>In a battle:</b> look at the bubble over its head. It shows what is coming next.</li><li><b>Rings:</b> press when the moving ring meets the white one. Works for hitting AND for blocking.</li><li><b>Spirit:</b> good timing fills it up. When it is full, tap SPIRIT and pick a super power! Every Blur you befriend gives you a new one.</li><li><b>Paws:</b> fill them with BEFRIEND and snacks, and it joins your team.</li></ul>`;
+    return `<h2>Settings</h2>${sw(Snd.on, 'Sound', Pad.touch ? 'Everything you hear.' : 'Everything you hear. The M key does this too.', 'sound')}${sw(Snd.tunes, 'Music', 'The tunes in the background.', 'music')}${sw(PREF.easy, 'Easy timing', 'The rings are slow and wide, and they play no tricks.', 'easy')}<button class="btn wide" data-do="home" data-f="home">Save and go to the title page</button><p class="tip saves">${icon(Keep.where === 'nowhere' ? 'close' : 'check', Keep.where === 'nowhere' ? 'coral' : 'green')}<span>${{ safe: 'The game also saves by itself all the time, in your Claude account.', sending: 'The game also saves by itself all the time, in your Claude account.', nowhere: 'This window forgets your game when you close it. Open the game in a web browser to keep it.' }[Keep.where] || 'The game also saves by itself all the time, on this device.'}</span></p><h3>How to play</h3><ul class="how"><li><b>Move:</b> ${Pad.touch ? 'push the round pad with your thumb' : 'arrow keys or W A S D'}. Keep going and you start to run.</li><li><b>Pounce:</b> ${Pad.touch ? 'the big yellow button' : 'SPACE'}. Land on a creature to surprise it!</li><li><b>In a battle:</b> look at the bubble over its head. It shows what is coming next.</li><li><b>Rings:</b> press when the moving ring meets the white one. Works for hitting AND for blocking.</li><li><b>Levels matter:</b> is your friend a HIGHER level than the other one? Then the rings are slow and wide. LOWER? Then they are fast, thin and full of tricks! Train, or swap in a bigger friend.</li><li><b>Spirit:</b> good timing fills it up. When it is full, tap SPIRIT and pick a super power! Every Blur you befriend gives you a new one.</li><li><b>Paws:</b> fill them with BEFRIEND and snacks, and it joins your team.</li></ul>${this.ringTricks()}`;
   },
   say() { return this.note ? `<p class="note" role="status">${esc(this.note)}</p>` : ''; },
 
@@ -362,20 +399,40 @@ const UI = {
 
   // ---------- title page ----------
   title() {
-    this.mode('title'); Snd.song('title'); this.open = 'title'; const t = $('#title'); let sure = 0;
-    const draw = () => {
-      t.innerHTML = `<div class="logo"><h1 aria-label="Blurbound"><span>B</span><span>L</span><span>U</span><span>R</span><span>B</span><span>O</span><span>U</span><span>N</span><span>D</span></h1><p>Catch. Battle. Explore. Make friends.</p></div><div class="slots">${[1, 2, 3].map(n => { const i = slotInfo(n); return `<div class="slot">${i ? `<button class="go" data-n="${n}"><b>Keep playing</b><span class="faces">${i.team.slice(0, 5).map(c => SPECIES[c.id] ? face(c.id) : '').join('')}</span><small>${i.team.length} ${i.team.length === 1 ? 'friend' : 'friends'}</small></button><button class="wipe ${sure === n ? 'sure' : ''}" data-w="${n}" aria-label="Erase game ${n}">${sure === n ? 'Erase?' : icon('close')}</button>` : `<button class="go new" data-n="${n}"><b>New game</b><small>Slot ${n}</small></button>`}</div>`; }).join('')}</div><div class="parade" aria-hidden="true">${['foxtrot', 'clif', 'chu', 'graham', 'kichu', 'glider', 'foxpool', 'bichu', 'roo', 'zip', 'joey'].map((id, i) => `<img src="assets/cut/${id}.webp" alt="" style="--i:${i};--h:${HEROES[id] ? 1 : 0.68}">`).join('')}</div><p class="by">A game by Graham</p>`;
-      t.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => this.start(+b.dataset.n); });
-      t.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { const n = +b.dataset.w; Snd.nope(); if (sure === n) { clearSlot(n); sure = 0; } else sure = n; draw(); this.focusFirst(t); }; });
+    this.mode('title'); Snd.song('title'); this.open = 'title'; const t = $('#title'); let sure = 0; if (typeof Keep !== 'undefined') Keep.on = 0;
+    const parade = `<div class="parade" aria-hidden="true">${['foxtrot', 'clif', 'chu', 'graham', 'kichu', 'glider', 'foxpool', 'bichu', 'roo', 'zip', 'joey'].map((id, i) => `<img src="assets/cut/${id}.webp" alt="" style="--i:${i};--h:${HEROES[id] ? 1 : 0.68}">`).join('')}</div><p class="by">A game by Graham</p>`;
+    t.innerHTML = `<div class="logo"><h1 aria-label="Blurbound"><span>B</span><span>L</span><span>U</span><span>R</span><span>B</span><span>O</span><span>U</span><span>N</span><span>D</span></h1><p>Catch. Battle. Explore. Make friends.</p></div><div class="slots"></div><p class="keeps" role="status"></p>${parade}`;
+    const box = $('.slots', t), draw = () => {
+      const h = Keep.list().map(n => { const i = slotInfo(n); return `<div class="slot">${i ? `<button class="go" data-n="${n}"><b>Keep playing</b><span class="faces">${i.team.slice(0, 5).map(c => SPECIES[c.id] ? face(c.id) : '').join('')}</span><small>${i.team.length ? 'Level ' + Math.max(...i.team.map(c => c.lvl || 1)) : 'Just started'}</small></button><button class="wipe ${sure === n ? 'sure' : ''}" data-w="${n}" aria-label="Erase game ${n}">${sure === n ? 'Erase?' : icon('close')}</button>` : `<button class="go new" data-n="${n}"><b>New game</b><small>Slot ${n}</small></button>`}</div>`; }).join('');
+      if (h !== this._slots) {
+        this._slots = h; const e = document.activeElement, k = e && box.contains(e) ? (e.dataset.n ? `[data-n="${e.dataset.n}"]` : `[data-w="${e.dataset.w}"]`) : null; box.innerHTML = h;
+        box.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => this.start(+b.dataset.n); });
+        box.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { const n = +b.dataset.w; Snd.nope(); if (sure === n) { clearSlot(n); sure = 0; } else sure = n; draw(); this.focusFirst(t); }; });
+        if (k && $(k, box)) $(k, box).focus({ preventScroll: true });
+      }
+      const w = $('.keeps', t), m = KEEP_SAY[Keep.where]; w.hidden = !m; w.className = 'keeps ' + Keep.where; if (m && w.dataset.w !== Keep.where) { w.dataset.w = Keep.where; w.innerHTML = icon(m[0]) + `<span>${m[1]}</span>`; }
     };
-    draw(); if (this._toff) this._toff(); const keys = this.focusKeys(t, () => { sure = 0; draw(); });
+    this._slots = null; this._draw = draw; draw(); if (this._toff) this._toff(); const keys = this.focusKeys(t, () => { sure = 0; draw(); });
     this._toff = Pad.push((a, x) => { if (a === 'num' && x.n <= 3) this.start(x.n); else keys(a, x); }); if (!Pad.touch) this.focusFirst(t);
+    this.keepNews();
+  },
+  // the Keeper found something out (keep.js)
+  keepNews() {
+    if (this.open !== 'title' || !this._draw) return; this._draw();
+    if (Keep.two) { Keep.two = false; this.toast('One game was played on two screens. I kept both of them!', 'people', null, 7000); }
+  },
+  // back to the title page. then() happens while the screen is dark
+  goTitle(then, msg) {
+    this.close(); this.iris('close', null, () => { game.scene.stop('World'); World.now = null; if (then) then(); this.title(); this.iris('open'); if (msg) this.toast(msg, 'star', null, 6000); });
   },
   start(n) {
-    if (this._toff) { this._toff(); this._toff = null; } else return;
-    Snd.wake(); Snd.select(); if (slotInfo(n)) loadSlot(n); else newGame(n); this.open = null;
+    if (!this._toff || this._wait) return;
+    // an empty place, and the safe has not answered yet? Wait a moment. Maybe your game is in there!
+    if (!slotInfo(n) && Keep.state === 'looking') { this._wait = true; this.loading('Looking for your saved games...'); Keep.asked.then(() => { this._wait = false; this.loading(''); if (this.open !== 'title') return; if (slotInfo(n)) { Snd.item(); this.toast('Found your game!', 'check'); } else this.start(n); }); return; }
+    Snd.wake(); Snd.select(); if (slotInfo(n)) { if (!loadSlot(n)) { this.toast('Hmm. That game got mixed up. Nothing is erased. Try another one!', 'close', null, 6000); return; } } else { Keep.on = n; Keep.stale[n] = true; newGame(n); }      // (stale: look in the safe first. Did another screen start a game here, just now?)
+    this._toff(); this._toff = null; this.open = null; Keep.on = n;
     const at = G.metKichu && G.at && MAPS[G.at.map] ? (G.at.v === MAPS[G.at.map].v ? G.at : { map: G.at.map }) : { map: 'church' };
-    this.iris('close', null, () => { this.loading(at.map === 'church' ? '' : 'Painting ' + MAPS[at.map].name + '...'); setTimeout(() => { this.mode('world'); game.scene.start('World', at); }, 40); });
+    this.iris('close', null, () => { this.loading(at.map === 'church' ? '' : 'Painting ' + MAPS[at.map].name + '...'); Walks.load(at.map, () => { this.mode('world'); game.scene.start('World', at); }); });
   },
 
   init() {
@@ -396,6 +453,16 @@ const UI = {
 };
 window.UI = UI;
 const PREF = { easy: false };
+// the little line on the title page that says where your games are (keep.js)
+const KEEP_SAY = {
+  looking: ['star', 'Looking for your saved games...'],
+  safe: ['check', 'Your games are safe in your Claude account.'],
+  sending: ['star', 'Putting your games in your Claude account...'],
+  slow: ['star', 'Your Claude account did not answer yet. For now your games stay on this device.'],
+  pocket: ['check', 'Your games are saved on this device only.'],
+  nowhere: ['close', 'Careful! This window forgets your game when you close it. Open the game in a web browser to keep it.'],
+};
+const GIANT_DOOR = { goliath: 'in the Undercroft', behemoth: 'in the Buried Temple', leviathan: 'in the Mesa Cave' };
 let HAS_SCANS = true;
 const costOf = k => SKILLS[k].cost ? `<span class="cost" aria-label="costs ${SKILLS[k].cost} stars">${icon('star').repeat(SKILLS[k].cost)}</span>` : '<span class="cost free">free</span>';
 
