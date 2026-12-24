@@ -100,7 +100,8 @@ walk in 3D like Kichu, it needs a figure: see `tools/walk/make.py`.
 | `lib/phaser.min.js` | Phaser 3.60.0, the game engine. |
 
 **From the old game:** `js/*Scene.js`, `js/dialog.js` and `js/overlays.js`. The new game does not
-load them. The old game itself is safe on the `main` branch.
+load them. The old game itself is safe in this project's history:
+[open the old game](https://github.com/barnyard37/blurbound/tree/7c7e71f10dc3939615560fa7a9f659104412213b/blur/game).
 
 ## Check it
 
