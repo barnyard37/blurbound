@@ -1,0 +1,4 @@
+// For every kind of fingers: how strong must this giant be for a fair fight (30% at the same level)? node fit.js giant tough [N]
+const id=process.argv[2],tough=+process.argv[3],N=+(process.argv[4]||900);process.argv[2]='1';const S=require('./giants'),{X,many,aimOf}=S;
+const g=X.SPECIES[id].giant,armor=X.GIANTS.filter(q=>X.SPECIES[q].giant.door<g.door).map(q=>X.SPECIES[q].giant.prize);g.tough=tough;const out=[];
+for(const h of[40,50,60,75,90,110,135,165,200]){const aim=aimOf(h),z=X.giantSize(aim);let lo=Math.log(.5),hi=Math.log(9);for(let i=0;i<8;i++){const m=(lo+hi)/2;g.might=Math.exp(m);const r=many(i<4?N/2|0:N,id,{armor,human:h});if(r.win>30)lo=m;else hi=m;}g.might=Math.exp((lo+hi)/2);const r=many(N,id,{armor,human:h});out.push([h,aim.toFixed(3),z.tough.toFixed(2),(g.might*z.might).toFixed(3),r.win.toFixed(0)+'%',r.turns.toFixed(0)+' turns']);console.log(out[out.length-1].join('\t'));}

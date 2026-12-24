@@ -24,6 +24,7 @@ open(f'{B}/index.html', 'w').write(f'''<!DOCTYPE html>
 ''')
 if '--page' in sys.argv:
     open(f'{B}/page.html', 'w').write(f'''<title>Blurbound</title>
+<link rel="artifact-thumbnail" href="thumb.jpg">
 <meta name="claude:search" content="Blurbound is a creature-catching adventure game that runs in the browser on a phone or a computer. Walk as a small 3D figure through a church, a cherry blossom forest with red Japanese gates, a desert and three big dungeons with gold keys, treasure and secret rooms. Sneak up on wild critters, win battles by pressing when the rings close, make friends, and collect nine Spirit powers, one for each Fruit of the Spirit. Three optional giants, very hard to beat, wait behind doors that only open for a strong team.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="css/game.css">

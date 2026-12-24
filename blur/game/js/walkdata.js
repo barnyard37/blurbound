@@ -1,5 +1,5 @@
 // ============================================================
-// WHERE EVERY STEP IS. Made by tools/walkdata.py: do not edit by hand.
+// WHERE EVERY STEP IS. Made by tools/walk/make.py: do not edit by hand.
 // tall = how many dots high it stands, leg = how long its legs are,
 // f = for each picture: x, y, width, height, and the spot on the
 // ground under its feet. First 5 standing, then 40 walking, 40 running.

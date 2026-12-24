@@ -3,7 +3,7 @@ const vm=require('vm'),fs=require('fs');const B=__dirname+'/../js/';
 const c=vm.createContext({console,Math,window:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},Phaser:{Scene:class{},Textures:{FilterMode:{NEAREST:1}}}});
 vm.runInContext(['data.js','fruits.js','nav.js','pixelmap.js','pixeldesert.js','dungeonplan.js','dungeonart.js','dungeons.js','maps.js','world.js','delve.js'].map(f=>fs.readFileSync(B+f,'utf8').replace(/^if \(typeof module.*$/m,'')).join('\n')+';this.X={MAPS,Nav,G,newGame,DUN,SQ,FOOT}',c);const X=c.X,Q=X.SQ,C=8;X.newGame(1);
 X.G.flags={'beat-purple':true,'beat-flarewing':true,'secret-study':true,'secret-temple':true,'secret-cave':true};let all=0;
-for(const id of (process.argv[2]||'dungeon,temple,cave').split(',')){const M=X.MAPS[id],D=M.delve;
+for(const id of (process.argv[2]||'dungeon,temple,cave,goliath,behemoth,leviathan').split(',')){const M=X.MAPS[id],D=M.delve;
  const real=X.Nav.prototype.roomy;let raw;X.Nav.prototype.roomy=function(r){raw=this.solid.slice();return real.call(this,r);};const nav=new X.Nav(M.w,M.h,C);M.walls(nav);nav.build();X.Nav.prototype.roomy=real;
  const n0=new X.Nav(M.w,M.h,C);n0.solid=raw;n0.build();const nx=nav.nx,ny=nav.ny,plug=(o)=>nav.solid[o]&&!raw[o],seen=new Uint8Array(nx*ny),out=[];
  for(let s=0;s<nx*ny;s++){if(!plug(s)||seen[s])continue;const q=[s];seen[s]=1;let x0=1e9,x1=0,y0=1e9,y1=0,wide=0,wx=0,wy=0;const rim=new Set();

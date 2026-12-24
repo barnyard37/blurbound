@@ -55,14 +55,14 @@ const skillRing = (aim, giant) => Math.max(giant ? 0.6 : 0.5, Math.min(1, giant 
 // A GIANT SIZES YOU UP, too: against quick fingers the fight is longer and the hits are harder.
 //   SAME LEVEL as the giant = about 3 wins in 10 tries, for everybody.
 //   HIGHER level = better odds. (1 up: 45 in 100, 2 up: 60, 3 up: 73, 5 up: 91)
-// The numbers come from a hundred thousand practice fights: test/fitgiant.js and test/simgiant.js
+// The numbers come from a hundred thousand practice fights: tests/fit.js and tests/giants.js
 const GIANT_MIGHT = [[0.4, 0.75], [0.48, 0.855], [0.56, 0.96], [0.65, 1], [0.73, 1.08], [0.8, 1.3], [0.865, 1.71], [0.91, 2.2], [0.955, 3.7]];   // [aim, how hard it hits]
 function giantSize(aim) {
   const M = GIANT_MIGHT, i = Math.max(1, M.findIndex(m => m[0] >= aim) === -1 ? M.length - 1 : M.findIndex(m => m[0] >= aim)), [a0, m0] = M[i - 1], [a1, m1] = M[i], u = Math.max(0, Math.min(1, (aim - a0) / (a1 - a0)));
   return { tough: Math.max(0.85, Math.min(1.45, 1 + 1.7 * (aim - 0.45))), might: m0 + (m1 - m0) * u };
 }
 
-// "Your chances" on the giant's door: how many wins in 10 tries? (test/oddsgiant.js, test/hurtgiant.js)
+// "Your chances" on the giant's door: how many wins in 10 tries? (tests/odds.js)
 const GIANT_ODDS = [[-6, 0.01], [-4, 0.03], [-3, 0.055], [-2, 0.1], [-1, 0.18], [0, 0.31], [1, 0.45], [2, 0.59], [3, 0.73], [4, 0.83], [5, 0.91], [7, 0.98]];   // [levels above the giant, wins]
 function giantOdds(three, lvl) {
   if (!three.length) return 0; const n = three.length, hp = three.reduce((s, c) => s + c.hp / maxHpFor(c), 0) / n;

@@ -30,9 +30,10 @@ if(what==='secrets'){
  await p.evaluate(()=>{World.now.travel('cave',startOf('cave').x,startOf('cave').y);});await p.waitForFunction(()=>World.now.mapId==='cave'&&!World.now.busy,null,{timeout:20000});await go(12,40.3);await wait(500);await shot(`e-${tag}-cavecrack`);await leap(0,-1);await wait(800);await go(9.4,30);await wait(500);await shot(`e-${tag}-cavesecret`);say('cave secret',JSON.stringify(await st()),await reach(9,30));
 }
 if(what==='temple'){
+ const got=f=>p.waitForFunction(f=>G.flags[f],f,{timeout:6000}).then(()=>wait(150)).catch(()=>{process.exitCode=1;say('KEY NOT PICKED UP',f);});
  say('start',JSON.stringify(await st()),'king reachable?',await reach(48,34));
- await go(6.4,35);await wait(500);say('key 1',JSON.stringify(await st()));await go(60,8.2);await wait(500);say('key 2',JSON.stringify(await st()));
- await go(88.4,10.2);await wait(400);await shot(`e-${tag}-pots`);say('pot room',JSON.stringify(await st()));await p.evaluate(()=>{const w=World.now,q=w.pots.find(x=>x.key);w.hero.x=q.x-34;w.hero.y=q.y;});await leap(1,0);await wait(500);await shot(`e-${tag}-potkey`);say('pot smashed',JSON.stringify(await st()));await wait(500);await clear();await p.evaluate(()=>{const w=World.now,q=w.goldkeys[0];if(q){w.hero.x=q.x;w.hero.y=q.y+4;}});await wait(400);say('key 3',JSON.stringify(await st()));
+ await go(6.4,35);await got('key-lions');say('key 1',JSON.stringify(await st()));await go(60,8.2);await got('key-columns');say('key 2',JSON.stringify(await st()));
+ await go(88.4,10.2);await wait(400);await shot(`e-${tag}-pots`);say('pot room',JSON.stringify(await st()));await p.evaluate(()=>{const w=World.now,q=w.pots.find(x=>x.key);w.hero.x=q.x-34;w.hero.y=q.y;});await leap(1,0);await wait(500);await shot(`e-${tag}-potkey`);say('pot smashed',JSON.stringify(await st()));await wait(500);await clear();await p.evaluate(()=>{const w=World.now,q=w.goldkeys[0];if(q){w.hero.x=q.x;w.hero.y=q.y+4;}});await got('key-pots');say('key 3',JSON.stringify(await st()));
  await go(48,50.2);await wait(500);await shot(`e-${tag}-golddoor`);await clear();say('gold door',JSON.stringify(await st()));await g.key('Space',50);await wait(2100);await shot(`e-${tag}-golddoor2`);await p.waitForFunction(()=>!World.now.busy,null,{timeout:9000});say('open',JSON.stringify(await st()),'king reachable?',await reach(48,34));
  await go(48,35.4);await wait(500);await shot(`e-${tag}-king`);
  await go(30.5,50);await wait(300);await leap(0,-1);await wait(900);await go(30.5,37);await wait(500);await shot(`e-${tag}-goldroom`);say('gold room',JSON.stringify(await st()));

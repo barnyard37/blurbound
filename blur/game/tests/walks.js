@@ -3,7 +3,7 @@ const vm=require('vm'),fs=require('fs');const B=__dirname+'/../js/';
 const c=vm.createContext({console,Math,window:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},Phaser:{Scene:class{},Textures:{FilterMode:{NEAREST:1}}}});
 vm.runInContext(['data.js','fruits.js','nav.js','pixelmap.js','pixeldesert.js','dungeonplan.js','dungeonart.js','dungeons.js','maps.js','world.js','delve.js'].map(f=>fs.readFileSync(B+f,'utf8').replace(/^if \(typeof module.*$/m,'')).join('\n')+';this.X={MAPS,Nav,G,newGame,Delve,DUN,SQ,World,HERO_R}',c);const X=c.X,Q=X.SQ;X.newGame(1);
 let seed=+process.env.SEED||7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;const N=+process.argv[2]||60;let bad=0,total=0;
-for(const id of (process.argv[3]||'dungeon,temple,cave').split(','))for(const mode of (process.env.ONLY||'shut,open').split(',')){
+for(const id of (process.argv[3]||'dungeon,temple,cave,goliath,behemoth,leviathan').split(','))for(const mode of (process.env.ONLY||'shut,open').split(',')){
  X.G.flags=mode==='open'?{'beat-purple':true,'beat-flarewing':true,'secret-study':true,'secret-temple':true,'secret-cave':true}:{};
  const M=X.MAPS[id],D=M.delve,nav=new X.Nav(M.w,M.h,8);M.walls(nav);nav.build();
  const W=Object.assign(Object.create(X.World.prototype),{nav,map:M,mapId:id,hero:{x:0,y:0},pots:D.pots.map(p=>({x:p[0]*Q,y:p[1]*Q}))});
@@ -17,7 +17,7 @@ for(const id of (process.argv[3]||'dungeon,temple,cave').split(','))for(const mo
   if(k%2){const a=R()*6.28;for(let i=0;i<60;i++)nav.move(W.hero,Math.cos(a)*6,Math.sin(a)*6,12);}
   const h=W.hero,from=[(h.x/Q).toFixed(2),(h.y/Q).toFixed(2)],step=k%3?5.6:11.4,q0=W.wayTo(tx,ty),max=(q0.far*1.5+900)/step;let turn=null,way=null,ok=false,i=0;
   let nxt=0;for(;i<max;i++){if(i>=nxt||Math.hypot(way.x-h.x,way.y-h.y)<26){way=W.wayTo(tx,ty);nxt=i+8;}const a=Math.atan2(way.y-h.y,way.x-h.x);if(turn==null)turn=a;else{let d=a-turn;while(d>Math.PI)d-=6.2832;while(d<-Math.PI)d+=6.2832;turn+=d*.22;}
-   if(Math.hypot(tx-h.x,ty-h.y)<44){ok=true;break;}nav.move(h,Math.cos(turn)*step,Math.sin(turn)*step,12);
+   if(Math.hypot(tx-h.x,ty-h.y)<(name==='boss'&&D.boss[2]==='still'?140:44)){ok=true;break;}nav.move(h,Math.cos(turn)*step,Math.sin(turn)*step,12);
    for(const p of W.pots){const dx=h.x-p.x,dy=h.y-p.y,d=Math.hypot(dx,dy)||1;if(d<25)nav.move(h,dx/d*(25-d),dy/d*(25-d),12);}}
   total++;n++;frames+=i*step;far+=q0.far;if(!ok){bad++;fails.push(`${name} from ${from} stopped at ${(h.x/Q).toFixed(2)},${(h.y/Q).toFixed(2)} aim ${(way.x/Q).toFixed(2)},${(way.y/Q).toFixed(2)}`);}}
  console.log(id.padEnd(8),mode,n,'walks,',fails.length,'lost,',(frames/far).toFixed(2)+'x the shortest way,',Date.now()-t0+'ms');fails.slice(0,8).forEach(f=>console.log('   ',f));
