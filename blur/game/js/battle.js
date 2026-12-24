@@ -91,6 +91,8 @@ class Battle extends Phaser.Scene {
       const hy = flat ? A - 10 : (slim ? clampN(A * 0.7, 96, A - 112) : A * 0.88); this.b.place(W * (snug ? 0.73 : (slim ? 0.67 : (flat ? 0.79 : 0.7))), hy);
       this.b.fitTo(big * 1.65, hy - (flat ? 6 : (slim ? (snug ? 12 : low + 2) : 26)), W * (snug ? 0.5 : (slim ? 0.65 : (flat ? 0.34 : 0.44))));
     }
+    // THE RING HAS ITS OWN HOME, in the middle. Always the same spot and the same size: when you hit, when you block and when you make a friend
+    this.spot = { x: Math.round(W / 2), y: Math.round(A * 0.52), r: Math.round(clampN(Math.min(W * 0.155, A * 0.19), 40, 84)) };
     const mk = $('#marks'), card = $('#foeCard'); if (mk && flat) { mk.style.left = (this.a.hx + this.a.w * 0.5) + 'px'; mk.style.top = (this.a.hy - this.a.h * 0.6) + 'px'; } else if (mk) { mk.style.left = Math.max(10, this.a.hx - this.a.w * 0.55) + 'px'; mk.style.top = Math.max(card.offsetTop + card.offsetHeight + 7, this.a.hy - this.a.h - 26) + 'px'; }
   }
 
@@ -251,7 +253,7 @@ class Battle extends Phaser.Scene {
     if (act.t === 'spirit') return this.spirit();
     if (act.t === 'befriend') {
       this.bubble(false); this.say(this.lesson && !this.taught ? (Pad.touch ? 'Tap' : 'Press SPACE') + ' when the green ring closes!' : nameOf(c.me) + ' holds out a paw...'); this.jump(a, 30, 300);
-      const r = await this.ring(b, c.ringTime(840), 'friend'), h = c.befriend(r.grade);
+      const r = await this.ring(c.ringTime(840), 'friend'), h = c.befriend(r.grade);
       if (h.n > 0) { this.grade(b, r.grade); await this.warm(h.n); this.say(c.over ? '' : pickOne(['It trusts you more!', 'It gives you a nod.', 'It steps closer...'])); } else { Snd.nope(); this.word(b.cx, b.cy - b.h * 0.4, r.early ? 'TOO EARLY' : 'TOO LATE', '#c9d6ea', 0.8); this.say(this.name + ' looks away. Try again!'); }
       this.refresh(); await this.wait(420); return true;
     }
@@ -295,7 +297,7 @@ class Battle extends Phaser.Scene {
     if (p.power) {
       for (let i = 0; i < p.rings.length; i++) {
         look.go(this, a, b, this.pace(p.rings[i]), i, false, col); if (i === 0) Snd.wind(s.look);
-        const r = await this.ring(b, p.rings[i], 'hit'); gs.push(r.grade);
+        const r = await this.ring(p.rings[i], 'hit'); gs.push(r.grade);
         const h = c.hit(id, r.grade); this.land(b, h, r, 1); look.hit(this, a, b, col, i); Snd.look(s.look); this.refresh();
         await this.wait(r.grade === 'perfect' ? 210 : 150); if (h.dead) break;
       }
@@ -322,7 +324,7 @@ class Battle extends Phaser.Scene {
       await this.wait(170);
       for (let i = 0; i < t.rings.length; i++) {
         const ms = t.auto ? 560 : this.pace(t.rings[i]); look.go(this, b, a, ms, i, t.trick === 'stop', col); if (i === 0) Snd.wind(kind);
-        let r = { grade: 'perfect' }; if (t.auto) await this.wait(ms); else r = await this.ring(a, t.rings[i], 'block', i ? null : t.trick);
+        let r = { grade: 'perfect' }; if (t.auto) await this.wait(ms); else r = await this.ring(t.rings[i], 'block', i ? null : t.trick);
         gs.push(r.grade); const h = c.foeHit(r.grade); if (t.auto !== 'dodge') { look.hit(this, b, a, col, i); if (r.grade !== 'perfect') Snd.look(kind); } this.blockLand(a, h, r, t); if (h.up) await this.backUp(h.up); this.refresh(); await this.wait(r.grade === 'perfect' ? 190 : 170); if (h.down) break;
       }
       this.goHome(b); await this.wait(120); a.p.a = 1; if (t.trick && !G.flags['ring-' + t.trick]) { G.flags['ring-' + t.trick] = true; this.news = TRICKS[t.trick].tip; }      // a new trick! The message box tells you how it works
@@ -430,15 +432,16 @@ class Battle extends Phaser.Scene {
   pace(ms) { return ms * (this.lesson && this.rings < 4 ? 1.35 : 1) * (PREF.easy ? 1.3 : 1) * (this.core.focus > 0 ? 1.6 : 1); }
   clock() { return this.tnow + Math.min(60, performance.now() - this.stamp); }
   // How wide and how fast it is comes from the LEVEL GAP (ringFor in battlecore.js). trick: see TRICKS
-  ring(actor, ms, kind, trick) {
+  ring(ms, kind, trick) {
     ms = this.pace(ms); this.rings++; const T = TRICKS[trick] || null, slow = this.core.focus > 0;
     const e = (PREF.easy ? 1.5 : 1) * (slow ? 1.9 : 1), k = this.giant ? 0 : Math.min(3, this.streak), w = this.core.target, t = document.createElement('div');   // missed a few? then the ring is kinder. (Giants are not)
-    t.id = 'tap'; t.className = kind + (T ? ' trick' : ''); t.innerHTML = `<span>${T ? T.word : { hit: 'HIT!', block: 'BLOCK!', friend: 'NOW!' }[kind]}</span>`;
+    t.id = 'tap'; t.className = kind + (T ? ' trick' : ''); t.innerHTML = `<span>${T ? T.word : { hit: 'HIT!', block: 'BLOCK!', friend: 'NOW!' }[kind]}${Pad.touch ? '' : '<small>click anywhere</small>'}</span>`;
     t.addEventListener('pointerdown', ev => { ev.preventDefault(); this.press(); }); $('#fight').appendChild(t); if (T) Snd.trick();
-    return new Promise(res => { this.timing = { t0: this.tnow, T: this.tnow + ms, ms, actor, kind, trick: T, perf: (w.perfect + k * 10) * e, good: (w.good + k * 20) * e, plain: kind !== 'friend' && !slow && !T, res, el: t, got: null }; });
+    return new Promise(res => { this.timing = { t0: this.tnow, T: this.tnow + ms, ms, kind, trick: T, perf: (w.perfect + k * 10) * e, good: (w.good + k * 20) * e, plain: kind !== 'friend' && !slow && !T, res, el: t, got: null }; });
   }
   press() {
     const t = this.timing; if (!t || t.got) return;
+    if (t.kind !== 'block' && this.clock() - t.t0 < Math.min(250, (t.ms - t.good) / 2)) return;   // the 2nd click of a double-click on the attack: that was not for the ring
     const err = this.clock() - t.T, a = Math.abs(err); t.got = a <= t.perf ? 'perfect' : (a <= t.good ? 'good' : 'miss'); t.early = err < 0; t.err = err; t.at = this.clock();
     if (t.got === 'miss') Snd.nope();
   }
@@ -447,8 +450,8 @@ class Battle extends Phaser.Scene {
     const now = this.tnow; if (!t.got && now > t.T + t.good) { t.got = 'miss'; t.early = false; }
     if (t.got && now >= t.T) { this.timing = null; t.el.remove(); this.streak = t.got === 'miss' ? this.streak + 1 : 0; if (t.plain) Aim.add(t.err == null ? 999 : t.err); t.res({ grade: t.got, early: t.early, err: t.err }); return; }
     // way = how far the ring has come: 0 = far away, 1 = it touches the white one. A trick bends the way, but never the end
-    const T = t.trick, slot = Math.min(0.4, t.good / t.ms), way = u => (u >= 1 ? u : (T ? T.at(u, slot) : u)), far = 1.9, r0 = clampN(t.actor.h * 0.34, 34, 84), R = q => (T && T.inside ? Math.max(3, r0 * q) : Math.max(8, r0 * (1 + far * (1 - q))));
-    const x = t.actor.hx, y = t.actor.hy - t.actor.h * 0.5, u = ((t.got ? t.at || t.T : now) - t.t0) / t.ms, r = R(way(u)), edge = R(way(1 - slot)), see = T && T.see && !t.got ? T.see(u) : 1;
+    const T = t.trick, slot = Math.min(0.4, t.good / t.ms), way = u => (u >= 1 ? u : (T ? T.at(u, slot) : u)), far = 1.9, { x, y, r: r0 } = this.spot, R = q => (T && T.inside ? Math.max(3, r0 * q) : Math.max(8, r0 * (1 + far * (1 - q))));
+    const u = ((t.got ? t.at || t.T : now) - t.t0) / t.ms, r = R(way(u)), edge = R(way(1 - slot)), see = T && T.see && !t.got ? T.see(u) : 1;
     const col = T ? 0xff7a3d : { hit: 0xffc32b, block: 0x3d9bff, friend: 0x22d8ac }[t.kind], near = Math.abs(now - t.T) < t.perf, c = t.got === 'miss' ? 0x8a98b0 : (near ? 0xffffff : col);
     // the lit part: press while the ring is in there, and it counts
     if (edge > r0) { g.fillStyle(col, 0.22); g.fillCircle(x, y, edge); } else { g.lineStyle(r0 - edge, col, 0.34); g.strokeCircle(x, y, (r0 + edge) / 2); } g.lineStyle(2, 0xffffff, 0.75); g.strokeCircle(x, y, edge);
